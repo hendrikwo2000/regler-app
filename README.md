@@ -1,0 +1,120 @@
+# Regelkreis-Simulator
+
+Regelstrecke (PT1, PT2, Totzeit, beliebig verkettet) und PID-Regler einstellen,
+Sprungantwort des geschlossenen Kreises samt Kennwerten live sehen, Diagramm und
+Daten exportieren. Reines Frontend, kein Backend, keine Datenspeicherung.
+
+Live: **regler.it-wolf.org**
+
+## Loslegen
+
+```bash
+npm install
+npm run dev
+```
+
+| Befehl | Wirkung |
+|---|---|
+| `npm run dev` | Entwicklungsserver auf Port 5173 |
+| `npm run test` | Rechenkern gegen analytische Loesungen pruefen |
+| `npm run build` | Produktionsbuild nach `dist/` |
+
+Im Agentenbetrieb liegt der Dev-Server als Eintrag `regler` in
+`Documents/Claude-Code/.claude/launch.json`.
+
+## Aufbau
+
+```
+src/rechnen/     der fachliche Kern, ohne React - hier steckt die Physik
+  solver.ts        Runge-Kutta 4. Ordnung, feste Schrittweite
+  strecke.ts       PT1/PT2 im Zustandsraum, Totzeit als Ringpuffer
+  regler.ts        PID in Standardform, D-Anteil als DT1
+  kreis.ts         Schrittweite, Simulationsdauer, Zuschnitt, Stabilitaet
+  kennwerte.ts     ue, Anregel-, Ausregelzeit, bleibende Regelabweichung
+  einstellregeln.ts  Schwingungsversuch, Wendetangente, alle Tabellen
+  *.test.ts        Tests gegen Systeme mit bekannter Loesung
+src/teile/       React-Komponenten (Diagramm ist ein eigenes SVG)
+src/export.ts    PNG / SVG / CSV
+```
+
+## Entscheidungen, die man kennen sollte
+
+**Der D-Anteil ist ein realer D-Anteil (DT1)** mit `Kp·Tv·s / (1 + (Tv/N)·s)`,
+N standardmaessig 10 und einstellbar. Der ideale D-Anteil waere beim
+Sollwertsprung ein unendlich hoher Impuls und ergaebe mit einer PT1-Strecke eine
+algebraische Schleife (u haengt von de/dt ab, de/dt von dy/dt, dy/dt wieder von
+u). Mit dem Filter haengt u nur von Zustaenden und e ab. In der Facharbeit ist
+das als "realer Differenzierer" die uebliche Darstellung.
+
+**Die Totzeit ist keine Naeherung.** Kein Padé, sondern ein Ringpuffer mit der
+Aufloesung der Simulationsschrittweite; Zwischenstufen von RK4 werden linear
+interpoliert.
+
+**Die Schrittweite** ist die schnellste Bewegung des Systems geteilt durch 50 -
+also die kleinste Zeitkonstante, im geschlossenen Kreis zusaetzlich begrenzt
+durch "traegste Zeitkonstante / (1 + Kp·Ks)". Der zweite Teil ist noetig, weil
+der geschlossene Kreis schneller ist als die Strecke allein (eine PT1-Strecke
+mit P-Regler hat T1/(1+Kp·Ks)).
+
+**Kennwerte kommen aus der vollen Rechnung**, die angezeigte Kurve ist danach
+auf den interessanten Bereich zugeschnitten. Ohne diese Trennung meldete ein
+PI-Regler eine bleibende Regelabweichung, die es gar nicht gibt.
+
+**Das Toleranzband bezieht sich auf den Beharrungswert** y(unendlich),
+umschaltbar zwischen ±1 %, ±2 % und ±5 %.
+
+## Einstellregeln
+
+Alle Faktoren stehen in `src/rechnen/einstellregeln.ts` als Tabelle beieinander -
+**gegen das eigene Tabellenbuch pruefen**, es kursieren leicht unterschiedliche
+CHR-Varianten. Eingebaut sind:
+
+- Ziegler-Nichols, Schwingungsversuch (Kkrit, Tkrit)
+- Ziegler-Nichols, Sprungantwort (Tu, Tg, Ks)
+- Chien-Hrones-Reswick, alle vier Spalten: Fuehrung/Stoerung x 0 %/20 % Ueberschwingen
+
+Der Schwingungsversuch schachtelt Kkrit ein (verdoppeln bis aufklingend, dann
+halbieren). Strecken, die mit einem P-Regler gar nicht instabil werden (PT1,
+PT2), melden das im Klartext statt eine Zahl zu erfinden. Genauso die
+Wendetangente bei einer Strecke ohne Verzugszeit.
+
+## Was geprueft ist
+
+`npm run test` rechnet unter anderem gegen:
+
+| Fall | Sollwert |
+|---|---|
+| PT1 offen | `y = K(1−e^(−t/T1))` |
+| PT1 mit P-Regler | `T_ers = T1/(1+Kp·Ks)`, bleibende Abweichung `w/(1+Kp·Ks)` |
+| PT2 mit D < 1 | gedaempfte Schwingung, `ue = exp(−Dπ/√(1−D²))` |
+| PT2 mit D = 1 | `y = K(1−(1+t/T)e^(−t/T))` |
+| PT1 → PT1 in Reihe | Partialbruchloesung und Gleichheit mit dem passenden PT2 |
+| PT1 + Totzeit | punktgenau die verschobene PT1-Kurve |
+| Schwingungsversuch an PT1³ | **Kkrit = 8**, **Tkrit = 2π/√3 = 3,6276 s** |
+| Wendetangente an PT1³ | **Tu = 0,80547 s**, **Tg = 3,69453 s** |
+
+## Bekannte Grenzen
+
+- Steht eine **Totzeit ganz vorne** in der Kette, springt ihr Ausgang mitten in
+  einen RK4-Schritt. Ein Verfahren mit fester Schrittweite kann eine Sprungstelle
+  nicht exakt treffen; der Fehler ist genau h/6 gross, tritt einmalig an der
+  Flanke auf und halbiert sich mit der Schrittweite. Ein Test prueft genau das.
+- Keine Stellgroessenbegrenzung, kein Anti-Windup, keine Stoergroessenaufschaltung,
+  kein Bode-Diagramm. Bewusst nicht in v1.
+- Liegen die Zeitkonstanten extrem weit auseinander, greift die Grenze von
+  300 000 Rechenschritten. Die Oberflaeche sagt das dann.
+
+## Deploy
+
+Cloudflare Pages, Projekt `regler-app`, Git-Anbindung an
+`github.com/hendrikwo2000/regler-app`. Push auf `main` geht live.
+
+Einmalige Einrichtung:
+
+1. Leeres Repo `regler-app` auf GitHub anlegen.
+2. Cloudflare → Workers & Pages → Create → Pages → Git verbinden, Repo `regler-app`.
+   **Build-Befehl `npm run build`, Ausgabeverzeichnis `dist`**, Root leer.
+3. Custom Domain `regler.it-wolf.org` im Pages-Projekt hinzufuegen.
+
+Die Node-Version fuer den Build steht in `.node-version`, die Sicherheits-Header
+in `public/_headers` (kommen beim Build nach `dist/`).

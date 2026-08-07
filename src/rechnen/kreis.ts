@@ -1,0 +1,416 @@
+// Geschlossener Regelkreis: Schrittweite und Dauer waehlen, integrieren,
+// Ergebnis fuer die Anzeige zuschneiden.
+
+import { erzeugeRk4Puffer, rk4Schritt } from './solver'
+import { REGLER_ZUSTAENDE, filterzeit, hatDAnteil, hatIAnteil, reglerAbleitung, stellgroesse } from './regler'
+import { Streckenkette } from './strecke'
+import type { ReglerParameter, Simulationsergebnis, Simulationsvorgabe, Streckenblock } from './typen'
+
+/** Obergrenze der Rechenschritte je Lauf. Darueber wird die Schrittweite angehoben. */
+export const MAX_SCHRITTE = 300_000
+/** Punkte, auf die das Ergebnis fuer die Anzeige ausgeduennt wird. */
+export const ZIELPUNKTE = 2000
+/** Ab diesem Betrag gilt der Kreis als weggelaufen. */
+export const INSTABIL_SCHWELLE = 1e6
+/** So oft darf die Simulationsdauer verdoppelt werden, bis die Kurve steht. */
+const MAX_VERLAENGERUNGEN = 6
+
+/**
+ * Alle im System vorkommenden Zeitkonstanten groesser null.
+ * Grundlage der Schrittweitenwahl.
+ */
+export function zeitkonstanten(
+  strecke: Streckenblock[],
+  regler: ReglerParameter,
+  geschlossen: boolean,
+): number[] {
+  const werte: number[] = []
+  for (const b of strecke) {
+    if (b.art === 'PT1') werte.push(b.t1)
+    else if (b.art === 'PT2') werte.push(b.t)
+    else werte.push(b.tt)
+  }
+  if (geschlossen) {
+    if (hatIAnteil(regler)) werte.push(regler.tn)
+    if (hatDAnteil(regler)) {
+      werte.push(regler.tv)
+      werte.push(filterzeit(regler))
+    }
+  }
+  return werte.filter((w) => w > 0 && Number.isFinite(w))
+}
+
+/**
+ * Schrittweite: die schnellste Bewegung des Systems wird in 50 Schritte
+ * zerlegt.
+ *
+ * Schnellste Bewegung ist entweder die kleinste Zeitkonstante selbst oder -
+ * im geschlossenen Kreis - die traegste Zeitkonstante geteilt durch die
+ * Kreisverstaerkung: eine PT1-Strecke mit P-Regler hat die
+ * Ersatzzeitkonstante T1/(1+Kp*Ks). Ohne diesen zweiten Teil waere die
+ * Schrittweite bei grossem Kp groesser als das, was sie aufloesen soll;
+ * ohne den ersten waere sie unnoetig fein, sobald ohnehin schon eine kleine
+ * Zeitkonstante im System steckt (etwa der Filter des D-Anteils).
+ */
+export function waehleSchrittweite(
+  strecke: Streckenblock[],
+  regler: ReglerParameter,
+  geschlossen: boolean,
+): number {
+  const werte = zeitkonstanten(strecke, regler, geschlossen)
+  if (werte.length === 0) return 0.001
+  const kleinste = Math.min(...werte)
+  const groesste = Math.max(...werte)
+  const ks = Math.abs(streckenverstaerkung(strecke))
+  const faktor = geschlossen ? 1 + Math.abs(regler.kp) * ks : 1
+  return Math.min(kleinste, groesste / faktor) / 50
+}
+
+/**
+ * Charakteristische Ausgleichszeit eines Blocks - Grundlage fuer die
+ * Simulationsdauer.
+ */
+function charakteristischeZeit(b: Streckenblock): number {
+  if (b.art === 'PT1') return b.t1
+  if (b.art === 'Totzeit') return b.tt
+  const d = Math.max(0.01, b.d)
+  return d >= 1 ? b.t * (d + Math.sqrt(d * d - 1)) : b.t / d
+}
+
+/** Grosszuegige Obergrenze der Simulationsdauer. */
+export function waehleDauer(
+  strecke: Streckenblock[],
+  regler: ReglerParameter,
+  geschlossen: boolean,
+): number {
+  const summe = strecke.reduce((s, b) => s + charakteristischeZeit(b), 0)
+  let dauer = 10 * summe
+  if (geschlossen && hatIAnteil(regler)) dauer += 5 * regler.tn
+  return Math.max(dauer, 0.05)
+}
+
+interface RohErgebnis {
+  t: Float64Array
+  y: Float64Array
+  u: Float64Array
+  e: Float64Array
+  instabil: boolean
+}
+
+function integriere(
+  kette: Streckenkette,
+  regler: ReglerParameter,
+  sollwert: number,
+  geschlossen: boolean,
+  schrittweite: number,
+  schritte: number,
+): RohErgebnis {
+  const groesse = REGLER_ZUSTAENDE + kette.zustandsGroesse
+  const x = new Float64Array(groesse)
+  const puffer = erzeugeRk4Puffer(groesse)
+
+  const t = new Float64Array(schritte + 1)
+  const y = new Float64Array(schritte + 1)
+  const u = new Float64Array(schritte + 1)
+  const e = new Float64Array(schritte + 1)
+
+  // Der Ausgang der Kette haengt nur von Zustaenden und Totzeitspeicher ab,
+  // nie vom aktuellen Eingang (jeder Block ist verzoegernd oder eine reine
+  // Laufzeit). Deshalb darf er mit Eingang 0 vorab bestimmt werden - das
+  // loest die Reihenfolge "erst y, daraus e und u, damit die Ableitungen".
+  const ausgang = (zeitIndex: number, zustand: Float64Array): number =>
+    kette.durchlauf(zeitIndex, zustand, REGLER_ZUSTAENDE, 0, null, 0)
+
+  const ableitung = (zeitIndex: number, zustand: Float64Array, ziel: Float64Array): void => {
+    const yAkt = ausgang(zeitIndex, zustand)
+    const eAkt = sollwert - yAkt
+    const uAkt = geschlossen ? stellgroesse(regler, eAkt, zustand[0], zustand[1]) : sollwert
+    reglerAbleitung(regler, eAkt, zustand[1], ziel, 0)
+    kette.durchlauf(zeitIndex, zustand, REGLER_ZUSTAENDE, uAkt, ziel, REGLER_ZUSTAENDE)
+  }
+
+  let instabil = false
+  let letzter = schritte
+
+  for (let i = 0; i <= schritte; i++) {
+    const yAkt = ausgang(i, x)
+    const eAkt = sollwert - yAkt
+    const uAkt = geschlossen ? stellgroesse(regler, eAkt, x[0], x[1]) : sollwert
+    kette.zeichneAuf(i, x, REGLER_ZUSTAENDE, uAkt)
+
+    t[i] = i * schrittweite
+    y[i] = yAkt
+    u[i] = uAkt
+    e[i] = eAkt
+
+    if (!Number.isFinite(yAkt) || Math.abs(yAkt) > INSTABIL_SCHWELLE) {
+      instabil = true
+      letzter = i
+      break
+    }
+    if (i < schritte) rk4Schritt(ableitung, i, x, schrittweite, puffer)
+  }
+
+  return {
+    t: t.subarray(0, letzter + 1),
+    y: y.subarray(0, letzter + 1),
+    u: u.subarray(0, letzter + 1),
+    e: e.subarray(0, letzter + 1),
+    instabil,
+  }
+}
+
+function laufe(
+  strecke: Streckenblock[],
+  regler: ReglerParameter,
+  sollwert: number,
+  geschlossen: boolean,
+  schrittweite: number,
+  dauer: number,
+): RohErgebnis {
+  const schritte = Math.min(MAX_SCHRITTE, Math.max(10, Math.round(dauer / schrittweite)))
+  const kette = new Streckenkette(strecke, schrittweite)
+  return integriere(kette, regler, sollwert, geschlossen, schrittweite, schritte)
+}
+
+/**
+ * Endwert als Mittel der letzten 2 % der Kurve. Ueber ein groesseres Fenster
+ * zu mitteln waere ruhiger, wuerde aber systematisch zu niedrig liegen,
+ * solange die Kurve noch kriecht - und genau das faellt beim PI-Regler als
+ * scheinbare bleibende Regelabweichung auf.
+ */
+function endwertSchaetzung(y: Float64Array): number {
+  const von = Math.max(0, y.length - Math.max(1, Math.round(y.length * 0.02)))
+  let summe = 0
+  for (let i = von; i < y.length; i++) summe += y[i]
+  return summe / (y.length - von)
+}
+
+/**
+ * Wie ruhig das letzte Kurvenfuenftel liegen muss, damit die Rechnung als
+ * fertig gilt. Deutlich schaerfer als jedes Toleranzband, weil aus diesem
+ * Ende der Beharrungswert und damit die bleibende Regelabweichung kommt.
+ */
+const RUHE_BAND = 0.001
+/** Ab dieser Ruhe wird fuer die Anzeige abgeschnitten - gut sichtbar flach. */
+const ZUSCHNITT_BAND = 0.005
+
+function istEingeschwungen(y: Float64Array): boolean {
+  if (y.length < 10) return false
+  const yEnd = endwertSchaetzung(y)
+  const bezug = Math.abs(yEnd) > 1e-9 ? Math.abs(yEnd) : 1
+  const von = Math.floor(y.length * 0.8)
+  for (let i = von; i < y.length; i++) {
+    if (Math.abs(y[i] - yEnd) > RUHE_BAND * bezug) return false
+  }
+  return true
+}
+
+/**
+ * Klingt die Kurve auf? Verglichen wird der Ausschlag im letzten Viertel mit
+ * dem im zweiten - eine abklingende Schwingung wird nie groesser, eine
+ * instabile immer. Faengt die Faelle ab, in denen der Kreis zwar eindeutig
+ * instabil ist, die Schwelle von 1e6 aber im Zeitfenster noch nicht erreicht
+ * wird; ohne das stuenden in der Kennwerttafel erfundene Zahlen.
+ *
+ * Die 5 % Abstand zur 1 sind Absicht: eine Dauerschwingung genau an der
+ * Stabilitaetsgrenze soll NICHT als instabil gelten, sonst waere der
+ * Schwingungsversuch nicht mehr durchfuehrbar.
+ */
+function klingtAuf(y: Float64Array): boolean {
+  const n = y.length
+  if (n < 40) return false
+  const von = Math.floor(n * 0.3)
+  let mittel = 0
+  for (let i = von; i < n; i++) mittel += y[i]
+  mittel /= n - von
+  const spanne = (a: number, b: number): number => {
+    let max = 0
+    for (let i = a; i < b; i++) max = Math.max(max, Math.abs(y[i] - mittel))
+    return max
+  }
+  const frueh = spanne(Math.floor(n * 0.3), Math.floor(n * 0.5))
+  const spaet = spanne(Math.floor(n * 0.75), n)
+  return frueh > 1e-12 && spaet / frueh > 1.05
+}
+
+/**
+ * Schneidet die Kurve hinter dem Einschwingen ab, damit eine schnelle
+ * Regelung nicht als senkrechter Strich am linken Rand erscheint.
+ */
+function zuschnittIndex(y: Float64Array, yEnd: number): number {
+  const bezug = Math.abs(yEnd) > 1e-9 ? Math.abs(yEnd) : 1
+  const band = ZUSCHNITT_BAND * bezug
+  let letzterAusserhalb = 0
+  for (let i = 0; i < y.length; i++) {
+    if (Math.abs(y[i] - yEnd) > band) letzterAusserhalb = i
+  }
+  const mitLuft = Math.ceil(letzterAusserhalb * 1.3)
+  const mindestens = Math.ceil(y.length * 0.02)
+  return Math.min(y.length - 1, Math.max(mitLuft, mindestens, 10))
+}
+
+/**
+ * Ausduennen auf ZIELPUNKTE. Je Abschnitt wird der Punkt mit dem groessten
+ * Abstand zum Endwert behalten, damit Ueberschwinger nicht wegfallen.
+ */
+function duenneAus(roh: RohErgebnis, bis: number, yEnd: number): RohErgebnis {
+  const n = bis + 1
+  if (n <= ZIELPUNKTE) {
+    return {
+      t: roh.t.subarray(0, n),
+      y: roh.y.subarray(0, n),
+      u: roh.u.subarray(0, n),
+      e: roh.e.subarray(0, n),
+      instabil: roh.instabil,
+    }
+  }
+  const breite = Math.ceil(n / ZIELPUNKTE)
+  const indizes: number[] = [0]
+  for (let start = 1; start < n; start += breite) {
+    const ende = Math.min(n, start + breite)
+    let besterIndex = start
+    let besterAbstand = -1
+    for (let i = start; i < ende; i++) {
+      const abstand = Math.abs(roh.y[i] - yEnd)
+      if (abstand > besterAbstand) {
+        besterAbstand = abstand
+        besterIndex = i
+      }
+    }
+    indizes.push(besterIndex)
+  }
+  if (indizes[indizes.length - 1] !== n - 1) indizes.push(n - 1)
+
+  const m = indizes.length
+  const t = new Float64Array(m)
+  const y = new Float64Array(m)
+  const u = new Float64Array(m)
+  const e = new Float64Array(m)
+  for (let k = 0; k < m; k++) {
+    const i = indizes[k]
+    t[k] = roh.t[i]
+    y[k] = roh.y[i]
+    u[k] = roh.u[i]
+    e[k] = roh.e[i]
+  }
+  return { t, y, u, e, instabil: roh.instabil }
+}
+
+export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
+  const hinweise: string[] = []
+  const { strecke, regler, sollwert, geschlossen } = vorgabe
+
+  if (strecke.length === 0) {
+    return {
+      t: new Float64Array([0]),
+      y: new Float64Array([0]),
+      u: new Float64Array([0]),
+      e: new Float64Array([sollwert]),
+      sollwert,
+      schrittweite: 0.001,
+      dauer: 0,
+      endwert: 0,
+      eingeschwungen: true,
+      instabil: false,
+      hinweise: ['Die Regelstrecke hat keinen Block - ohne Strecke gibt es nichts zu regeln.'],
+    }
+  }
+
+  let schrittweite = vorgabe.schrittweite ?? waehleSchrittweite(strecke, regler, geschlossen)
+  const dauerGrenze = waehleDauer(strecke, regler, geschlossen)
+
+  // Erst kurz rechnen, dann verlaengern, solange die Kurve noch laeuft. So
+  // bleibt eine schnelle Regelung billig und eine traege bekommt trotzdem
+  // genug Zeit, ihren Endwert zu erreichen.
+  let dauer =
+    vorgabe.dauer ??
+    Math.min(dauerGrenze, Math.max(200 * schrittweite, dauerGrenze / (1 + Math.abs(regler.kp * streckenverstaerkung(strecke)))))
+
+  let roh = laufe(strecke, regler, sollwert, geschlossen, schrittweite, dauer)
+
+  if (vorgabe.dauer === undefined) {
+    for (let versuch = 0; versuch < MAX_VERLAENGERUNGEN; versuch++) {
+      if (roh.instabil || istEingeschwungen(roh.y)) break
+      if (dauer >= 4 * dauerGrenze) break
+      // Greift schon die Schrittgrenze, bringt mehr Wunschdauer nichts - der
+      // naechste Lauf wuerde an derselben Stelle abgeschnitten.
+      if (roh.t[roh.t.length - 1] < 0.95 * dauer) break
+      dauer *= 2
+      roh = laufe(strecke, regler, sollwert, geschlossen, schrittweite, dauer)
+    }
+  }
+
+  // Gegenprobe bei scheinbarer Instabilitaet: ein zu grosser Schritt kann
+  // dieselbe weglaufende Kurve erzeugen wie ein wirklich instabiler Kreis.
+  if (roh.instabil) {
+    const feiner = laufe(strecke, regler, sollwert, geschlossen, schrittweite / 5, dauer)
+    if (!feiner.instabil) {
+      schrittweite = schrittweite / 5
+      roh = feiner
+      hinweise.push('Die Schrittweite wurde verfeinert, weil die grobe Rechnung weggelaufen ist.')
+    }
+  }
+
+  const tatsaechlicheDauer = roh.t[roh.t.length - 1]
+  const endwert = endwertSchaetzung(roh.y)
+  const eingeschwungen = !roh.instabil && istEingeschwungen(roh.y)
+  const aufklingend = !roh.instabil && !eingeschwungen && klingtAuf(roh.y)
+  const instabil = roh.instabil || aufklingend
+
+  if (roh.instabil) {
+    hinweise.push('Der Regelkreis ist instabil - die Regelgroesse laeuft weg.')
+  } else if (aufklingend) {
+    hinweise.push('Der Regelkreis ist instabil - die Schwingung klingt auf statt ab.')
+  } else if (!eingeschwungen) {
+    hinweise.push(
+      'Die Kurve ist am Ende noch nicht eingeschwungen. Die Kennwerte sind deshalb unsicher - ' +
+        'Simulationsdauer von Hand erhoehen.',
+    )
+  }
+
+  if (Math.round(dauer / schrittweite) > MAX_SCHRITTE) {
+    hinweise.push(
+      'Die Zeitkonstanten liegen sehr weit auseinander. Die Simulation wurde nach ' +
+        `${MAX_SCHRITTE.toLocaleString('de-DE')} Schritten beendet, die Kurve ist deshalb kuerzer als gewuenscht.`,
+    )
+  }
+
+  if (vorgabe.roh || instabil) {
+    return {
+      t: roh.t,
+      y: roh.y,
+      u: roh.u,
+      e: roh.e,
+      sollwert,
+      schrittweite,
+      dauer: tatsaechlicheDauer,
+      endwert,
+      eingeschwungen,
+      instabil,
+      hinweise,
+    }
+  }
+
+  const bis = vorgabe.dauer !== undefined ? roh.y.length - 1 : zuschnittIndex(roh.y, endwert)
+  const fertig = duenneAus(roh, bis, endwert)
+
+  return {
+    t: fertig.t,
+    y: fertig.y,
+    u: fertig.u,
+    e: fertig.e,
+    sollwert,
+    schrittweite,
+    dauer: fertig.t[fertig.t.length - 1],
+    endwert,
+    eingeschwungen,
+    instabil: false,
+    hinweise,
+  }
+}
+
+/** Stationaere Streckenverstaerkung Ks (Produkt der Einzelverstaerkungen). */
+export function streckenverstaerkung(strecke: Streckenblock[]): number {
+  return Streckenkette.verstaerkung(strecke)
+}

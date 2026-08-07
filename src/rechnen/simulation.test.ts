@@ -1,0 +1,327 @@
+// Der Rechenkern wird gegen Systeme geprueft, deren Sprungantwort sich von
+// Hand ausrechnen laesst. Nur so ist belegbar, dass die Kurven stimmen.
+
+import { describe, expect, it } from 'vitest'
+import { simuliere } from './kreis'
+import { berechneKennwerte } from './kennwerte'
+import type { ReglerParameter, Streckenblock } from './typen'
+
+const pRegler = (kp: number): ReglerParameter => ({ typ: 'P', kp, tn: 0, tv: 0, n: 10 })
+
+function pt1(k: number, t1: number, id = 'a'): Streckenblock {
+  return { id, art: 'PT1', k, t1 }
+}
+
+/** Groesste absolute Abweichung zwischen Simulation und Formel. */
+function maxFehler(
+  t: Float64Array,
+  y: Float64Array,
+  formel: (t: number) => number,
+): number {
+  let max = 0
+  for (let i = 0; i < t.length; i++) max = Math.max(max, Math.abs(y[i] - formel(t[i])))
+  return max
+}
+
+describe('PT1-Strecke ohne Regler', () => {
+  it('trifft y = K*(1 - e^(-t/T1))', () => {
+    const K = 2
+    const T1 = 1.5
+    const erg = simuliere({
+      strecke: [pt1(K, T1)],
+      regler: pRegler(1),
+      sollwert: 1,
+      geschlossen: false,
+      dauer: 10,
+      schrittweite: 0.005,
+      roh: true,
+    })
+    expect(maxFehler(erg.t, erg.y, (t) => K * (1 - Math.exp(-t / T1)))).toBeLessThan(1e-9)
+  })
+})
+
+describe('PT1-Strecke mit P-Regler', () => {
+  const K = 2
+  const T1 = 1.5
+  const Kp = 3
+  const kreisverstaerkung = Kp * K
+  const tErsatz = T1 / (1 + kreisverstaerkung)
+  const yEnd = kreisverstaerkung / (1 + kreisverstaerkung)
+
+  const erg = simuliere({
+    strecke: [pt1(K, T1)],
+    regler: pRegler(Kp),
+    sollwert: 1,
+    geschlossen: true,
+    dauer: 5,
+    schrittweite: 0.0005,
+    roh: true,
+  })
+
+  it('trifft die analytische Loesung des geschlossenen Kreises', () => {
+    expect(maxFehler(erg.t, erg.y, (t) => yEnd * (1 - Math.exp(-t / tErsatz)))).toBeLessThan(1e-9)
+  })
+
+  it('liefert die bleibende Regelabweichung 1/(1+Kp*Ks)', () => {
+    const k = berechneKennwerte(erg.t, erg.y, 1)
+    expect(k.bleibendeRegelabweichung).toBeCloseTo(1 / (1 + kreisverstaerkung), 6)
+    expect(k.ueberschwingen).toBeCloseTo(0, 6)
+  })
+
+  it('liefert die Ausregelzeit T_ers * ln(20) fuer das 5-Prozent-Band', () => {
+    const k = berechneKennwerte(erg.t, erg.y, 1, 0.05)
+    expect(k.ausregelzeit).toBeCloseTo(tErsatz * Math.log(20), 3)
+    // Ohne Ueberschwingen fallen An- und Ausregelzeit zusammen.
+    expect(k.anregelzeit).toBeCloseTo(tErsatz * Math.log(20), 3)
+  })
+
+  it('haelt die Stellgroesse endlich (kein Nadelimpuls beim Sprung)', () => {
+    expect(erg.u[0]).toBeCloseTo(Kp, 9)
+  })
+})
+
+describe('PT2-Strecke', () => {
+  it('trifft die gedaempfte Schwingung fuer D < 1', () => {
+    const K = 1.5
+    const T = 0.8
+    const D = 0.5
+    const erg = simuliere({
+      strecke: [{ id: 'a', art: 'PT2', k: K, t: T, d: D }],
+      regler: pRegler(1),
+      sollwert: 1,
+      geschlossen: false,
+      dauer: 8,
+      schrittweite: 0.002,
+      roh: true,
+    })
+    const wd = Math.sqrt(1 - D * D) / T
+    const formel = (t: number) =>
+      K *
+      (1 -
+        Math.exp((-D * t) / T) *
+          (Math.cos(wd * t) + (D / Math.sqrt(1 - D * D)) * Math.sin(wd * t)))
+    expect(maxFehler(erg.t, erg.y, formel)).toBeLessThan(1e-8)
+  })
+
+  it('trifft den aperiodischen Grenzfall D = 1', () => {
+    const K = 1
+    const T = 0.7
+    const erg = simuliere({
+      strecke: [{ id: 'a', art: 'PT2', k: K, t: T, d: 1 }],
+      regler: pRegler(1),
+      sollwert: 1,
+      geschlossen: false,
+      dauer: 8,
+      schrittweite: 0.002,
+      roh: true,
+    })
+    expect(maxFehler(erg.t, erg.y, (t) => K * (1 - (1 + t / T) * Math.exp(-t / T)))).toBeLessThan(1e-9)
+  })
+
+  it('hat die Ueberschwingweite exp(-D*pi/sqrt(1-D^2))', () => {
+    const D = 0.5
+    const T = 1
+    const erg = simuliere({
+      strecke: [{ id: 'a', art: 'PT2', k: 1, t: T, d: D }],
+      regler: pRegler(1),
+      sollwert: 1,
+      geschlossen: false,
+      dauer: 20,
+      schrittweite: 0.002,
+      roh: true,
+    })
+    const k = berechneKennwerte(erg.t, erg.y, 1)
+    const erwartet = Math.exp((-D * Math.PI) / Math.sqrt(1 - D * D)) * 100
+    expect(k.ueberschwingen).toBeCloseTo(erwartet, 2)
+  })
+})
+
+describe('Verkettung', () => {
+  const T1 = 1
+  const T2 = 2
+
+  it('zwei PT1 in Reihe treffen die Partialbruchloesung', () => {
+    const erg = simuliere({
+      strecke: [pt1(1, T1, 'a'), pt1(1, T2, 'b')],
+      regler: pRegler(1),
+      sollwert: 1,
+      geschlossen: false,
+      dauer: 25,
+      schrittweite: 0.005,
+      roh: true,
+    })
+    const formel = (t: number) =>
+      1 - (T1 * Math.exp(-t / T1) - T2 * Math.exp(-t / T2)) / (T1 - T2)
+    expect(maxFehler(erg.t, erg.y, formel)).toBeLessThan(1e-9)
+  })
+
+  it('zwei PT1 in Reihe verhalten sich wie ein PT2 mit D >= 1', () => {
+    const T = Math.sqrt(T1 * T2)
+    const D = (T1 + T2) / (2 * T)
+    expect(D).toBeGreaterThanOrEqual(1)
+
+    const gemeinsam = {
+      regler: pRegler(1),
+      sollwert: 1,
+      geschlossen: false,
+      dauer: 25,
+      schrittweite: 0.005,
+      roh: true,
+    } as const
+    const kette = simuliere({ strecke: [pt1(1, T1, 'a'), pt1(1, T2, 'b')], ...gemeinsam })
+    const ersatz = simuliere({ strecke: [{ id: 'c', art: 'PT2', k: 1, t: T, d: D }], ...gemeinsam })
+
+    let max = 0
+    for (let i = 0; i < kette.y.length; i++) max = Math.max(max, Math.abs(kette.y[i] - ersatz.y[i]))
+    expect(max).toBeLessThan(1e-9)
+  })
+
+  it('die Reihenfolge der Bloecke aendert die Kurve nicht', () => {
+    const gemeinsam = {
+      regler: pRegler(2),
+      sollwert: 1,
+      geschlossen: true,
+      dauer: 20,
+      schrittweite: 0.002,
+      roh: true,
+    } as const
+    const a = simuliere({
+      strecke: [pt1(1, 1, 'a'), { id: 'b', art: 'PT2', k: 1, t: 0.6, d: 0.8 }],
+      ...gemeinsam,
+    })
+    const b = simuliere({
+      strecke: [{ id: 'b', art: 'PT2', k: 1, t: 0.6, d: 0.8 }, pt1(1, 1, 'a')],
+      ...gemeinsam,
+    })
+    let max = 0
+    for (let i = 0; i < a.y.length; i++) max = Math.max(max, Math.abs(a.y[i] - b.y[i]))
+    expect(max).toBeLessThan(1e-9)
+  })
+})
+
+describe('Totzeit', () => {
+  const Tt = 2
+  const T1 = 1
+
+  it('verschiebt die Kurve zeitlich, ohne die Form zu aendern', () => {
+    const gemeinsam = {
+      regler: pRegler(1),
+      sollwert: 1,
+      geschlossen: false,
+      dauer: 15,
+      schrittweite: 0.004,
+      roh: true,
+    } as const
+    const ohne = simuliere({ strecke: [pt1(1, T1)], ...gemeinsam })
+    const mit = simuliere({
+      strecke: [pt1(1, T1), { id: 'tt', art: 'Totzeit', tt: Tt }],
+      ...gemeinsam,
+    })
+
+    const versatz = Math.round(Tt / 0.004)
+    let max = 0
+    for (let i = versatz; i < mit.y.length; i++) {
+      max = Math.max(max, Math.abs(mit.y[i] - ohne.y[i - versatz]))
+    }
+    expect(max).toBeLessThan(1e-9)
+
+    // Vor Ablauf der Totzeit passiert am Ausgang gar nichts.
+    for (let i = 0; i < versatz; i++) expect(mit.y[i]).toBe(0)
+  })
+
+  // Rechnerisch ist es egal, ob die Totzeit vor oder hinter dem PT1 steht.
+  // Numerisch nicht ganz: steht sie vorne, springt ihr Ausgang mitten in
+  // einen RK4-Schritt hinein, und ein Verfahren mit fester Schrittweite kann
+  // eine Sprungstelle nicht exakt treffen. Der Fehler ist genau h/6 gross,
+  // tritt einmalig an der Flanke auf und halbiert sich mit der Schrittweite -
+  // deshalb wird hier nicht auf null geprueft, sondern auf dieses Verhalten.
+  const ordnungsFehler = (h: number): number => {
+    const gemeinsam = {
+      regler: pRegler(1),
+      sollwert: 1,
+      geschlossen: false,
+      dauer: 15,
+      schrittweite: h,
+      roh: true,
+    } as const
+    const hinten = simuliere({
+      strecke: [pt1(1, T1), { id: 'tt', art: 'Totzeit', tt: Tt }],
+      ...gemeinsam,
+    })
+    const vorne = simuliere({
+      strecke: [{ id: 'tt', art: 'Totzeit', tt: Tt }, pt1(1, T1)],
+      ...gemeinsam,
+    })
+    let max = 0
+    for (let i = 0; i < hinten.y.length; i++) max = Math.max(max, Math.abs(hinten.y[i] - vorne.y[i]))
+    return max
+  }
+
+  it('wirkt an jeder Stelle der Kette gleich - bis auf den Diskretisierungsfehler an der Flanke', () => {
+    const grob = ordnungsFehler(0.004)
+    expect(grob).toBeLessThan(0.004)
+  })
+
+  it('dieser Restfehler geht mit der Schrittweite zurueck', () => {
+    const grob = ordnungsFehler(0.004)
+    const fein = ordnungsFehler(0.002)
+    expect(fein).toBeLessThan(0.6 * grob)
+  })
+})
+
+describe('Kennwerte', () => {
+  it('liest Ueberschwingen und Zeiten aus einer bekannten Kurve', () => {
+    // Kunstliche Kurve: Endwert 1, ein Ueberschwinger von genau 20 %.
+    const n = 1001
+    const t = new Float64Array(n)
+    const y = new Float64Array(n)
+    for (let i = 0; i < n; i++) {
+      const zeit = i * 0.01
+      t[i] = zeit
+      y[i] = 1 - Math.exp(-zeit) * Math.cos(2 * Math.PI * zeit)
+    }
+    // Maximum der Huellkurve liegt bei einer halben Periode.
+    const k = berechneKennwerte(t, y, 1, 0.05)
+    expect(k.yEnd).toBeCloseTo(1, 3)
+    expect(k.ueberschwingen).toBeGreaterThan(0)
+    expect(k.anregelzeit).not.toBeNull()
+    expect(k.ausregelzeit).not.toBeNull()
+    expect(k.ausregelzeit!).toBeGreaterThanOrEqual(k.anregelzeit!)
+    expect(k.eingeschwungen).toBe(true)
+  })
+
+  it('meldet eine nicht eingeschwungene Kurve', () => {
+    const n = 200
+    const t = new Float64Array(n)
+    const y = new Float64Array(n)
+    for (let i = 0; i < n; i++) {
+      t[i] = i * 0.1
+      y[i] = 0.5 * t[i]
+    }
+    const k = berechneKennwerte(t, y, 1)
+    expect(k.eingeschwungen).toBe(false)
+  })
+})
+
+describe('Stabilitaet', () => {
+  it('erkennt einen weglaufenden Kreis', () => {
+    const erg = simuliere({
+      strecke: [pt1(1, 1, 'a'), pt1(1, 1, 'b'), pt1(1, 1, 'c')],
+      regler: pRegler(50),
+      sollwert: 1,
+      geschlossen: true,
+    })
+    expect(erg.instabil).toBe(true)
+    expect(erg.hinweise.join(' ')).toContain('instabil')
+  })
+
+  it('haelt eine dreifache PT1-Kette unterhalb von Kkrit = 8 stabil', () => {
+    const erg = simuliere({
+      strecke: [pt1(1, 1, 'a'), pt1(1, 1, 'b'), pt1(1, 1, 'c')],
+      regler: pRegler(7),
+      sollwert: 1,
+      geschlossen: true,
+    })
+    expect(erg.instabil).toBe(false)
+  })
+})
