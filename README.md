@@ -4,7 +4,7 @@ Regelstrecke (PT1, PT2, Totzeit, beliebig verkettet) und PID-Regler einstellen,
 Sprungantwort des geschlossenen Kreises samt Kennwerten live sehen, Diagramm und
 Daten exportieren. Reines Frontend, kein Backend, keine Datenspeicherung.
 
-Live: **regler.it-wolf.org**
+Live: **regler-app.pages.dev**, geplant unter **regler.it-wolf.org**
 
 ## Loslegen
 
@@ -107,14 +107,13 @@ Wendetangente bei einer Strecke ohne Verzugszeit.
 ## Deploy
 
 Cloudflare Pages, Projekt `regler-app`, Git-Anbindung an
-`github.com/hendrikwo2000/regler-app`. Push auf `main` geht live.
+`github.com/hendrikwo2000/regler-app`, Produktionszweig `main`,
+Build-Befehl `npm run build`, Ausgabeverzeichnis `dist`.
+**Push auf `main` geht live.**
 
-Einmalige Einrichtung:
-
-1. Leeres Repo `regler-app` auf GitHub anlegen.
-2. Cloudflare → Workers & Pages → Create → Pages → Git verbinden, Repo `regler-app`.
-   **Build-Befehl `npm run build`, Ausgabeverzeichnis `dist`**, Root leer.
-3. Custom Domain `regler.it-wolf.org` im Pages-Projekt hinzufuegen.
+Offen: die Custom Domain `regler.it-wolf.org` ist im Pages-Projekt eingetragen,
+steht aber auf "pending", solange der DNS-Eintrag fehlt - CNAME `regler` auf
+`regler-app.pages.dev`, Proxy an.
 
 Die Node-Version fuer den Build steht in `.node-version`, die Sicherheits-Header
 in `public/_headers` (kommen beim Build nach `dist/`).
