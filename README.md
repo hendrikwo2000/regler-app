@@ -7,6 +7,94 @@ Datenspeicherung.
 
 Live: **regler-app.pages.dev**, geplant unter **regler.it-wolf.org**
 
+## Bedienung
+
+Alles reagiert live - kein "Berechnen"-Knopf noetig. Sobald ein Schieber, ein
+Zahlenfeld oder ein Reglertyp geaendert wird, rechnet die Simulation neu und
+Diagramm sowie Kennwerte-Tafel aktualisieren sich sofort.
+
+### Grundlagen
+
+1. **Regelstrecke aufbauen** (linke Spalte, oben): Start ist eine Reihenschaltung
+   aus drei PT1-Gliedern. Mit `+ PT1` / `+ PT2` / `+ Totzeit` weitere Bloecke
+   anhaengen, mit `↑`/`↓` umsortieren, mit `✕` entfernen (mindestens ein Block
+   muss bleiben). Jeder Block hat eigene Schieber - K und T1 beim PT1, K, T und
+   Daempfungsgrad D beim PT2 (D < 1 schwingt, D ≥ 1 nicht), Tt bei der Totzeit.
+   Die Reihenfolge der Bloecke aendert die Kurve rechnerisch nicht, nur die
+   Totzeit reagiert an vorderster Stelle numerisch minimal anders (siehe
+   *Bekannte Grenzen*).
+2. **Reglertyp waehlen** (P, I, D, PI, PD, PID) und Kp/Tn/Tv/N einstellen. Felder,
+   die der gewaehlte Typ nicht braucht (z. B. Tn beim P-Regler), werden
+   automatisch ausgegraut - ihr Wert bleibt aber gespeichert, falls spaeter
+   wieder ein Typ mit diesem Anteil gewaehlt wird.
+3. **Sollwertsprung w** einstellen - die Hoehe des Fuehrungsgroessensprungs bei
+   t = 0.
+4. **Ergebnis ablesen**: y(t) (blaue Kurve) gegen w (graue gestrichelte Linie).
+   Unter dem Diagramm zeigt die Kennwerte-Tafel Ueberschwingweite, Anregelzeit,
+   Ausregelzeit, Anstiegszeit, bleibende Regelabweichung, Beharrungswert, ITAE
+   und die maximale Stellgroesse. Das Toleranzband (±1/2/5 %) bestimmt, wann
+   Anregel- und Ausregelzeit als "erreicht" gelten.
+5. Mit der Maus ueber dem Diagramm erscheint ein Fadenkreuz mit den exakten
+   Werten (t, y, u, e) an dieser Stelle.
+
+**Worauf achten:** Ein reiner **I-Regler** reagiert traege (kein sofortiger
+P-Sprung), ein reiner **D-Regler** regelt eine bleibende Regelabweichung gar
+nicht aus - beide sind zu Demonstrationszwecken eingebaut, in der Praxis kaum
+eigenstaendig im Einsatz. Erscheint eine gelbe Warnung "instabil" (Kp
+verkleinern oder Tn vergroessern) oder "noch nicht eingeschwungen" (Feld
+"Dauer" rechts oberhalb des Diagramms von Hand erhoehen, z. B. auf `50`),
+ist die Kennwerte-Tafel unsicher bzw. ausgeblendet.
+
+### Etwas tiefer
+
+- **Automatische Einstellregeln** (Panel "Einstellregel anwenden"): Verfahren
+  waehlen (Ziegler-Nichols Schwingungsversuch/Sprungantwort, Chien-Hrones-Reswick)
+  und auf "Werte ... berechnen und uebernehmen" klicken - Kp/Tn/Tv werden
+  automatisch gesetzt. Funktioniert nur fuer P-, PI- und PID-Regler; bei I, D
+  und PD erscheint eine Begruendung statt einer Zahl, weil die Tabellenwerke
+  dafuer keine Faktoren kennen. Manche Strecken (reine PT1/PT2) werden mit
+  einem P-Regler nie instabil - der Schwingungsversuch meldet das dann im
+  Klartext, in dem Fall die Sprungantwort-Methode nutzen.
+- **Stellgroessenbegrenzung + Anti-Windup**: Checkbox im Regler-Panel aktivieren,
+  u_min/u_max setzen. Wichtig: der im Beharrungszustand noetige u-Wert muss
+  innerhalb der Grenzen erreichbar sein, sonst regelt der Kreis nie auf w ein
+  (Beispiel: bei w = 1 und Streckenverstaerkung K = 1 braucht u_max mindestens
+  1). Die Kennwert-Tafel zeigt dann zusaetzlich "Zeit in Saettigung", und die
+  u(t)-Kurve (Checkbox "Stellgroesse u(t)" unter dem Diagramm) hebt
+  Saettigungsphasen rot hervor.
+- **Stoergroessensprung** (Felder Δz/tz unten in der Regelstrecke-Spalte): Δz = 0
+  heisst deaktiviert. tz muss innerhalb der Simulationsdauer liegen - sonst
+  warnt die Oberflaeche, dass die Stoerung nie eintritt.
+- **Kurvenvergleich**: "+ Snapshot hinzufuegen" friert die aktuelle Kurve samt
+  Reglerparametern ein (bis zu vier gleichzeitig, farbig unterscheidbar im
+  Diagramm und in der Vergleichstabelle). Praktisch, um z. B. zwei
+  Kp-Werte direkt gegenueberzustellen, bevor man sich entscheidet.
+- **Export**: PNG/SVG exportieren immer die helle Fassung des Diagramms; die
+  CSV enthaelt zusaetzlich alle Kennwerte im Kopf sowie - falls Snapshots aktiv
+  sind - deren Kennwerte als Vergleich (nicht als eigene Zeitreihen, siehe
+  *Entscheidungen*).
+
+### Beispiel: PID-Regler tunen und gegen eine Stoerung pruefen
+
+1. Regelstrecke auf eine Strecke mit spuerbarer Verzugszeit umbauen: einen
+   PT1-Block auf K = 2, T1 = 3 s setzen und einen Totzeit-Block mit Tt = 1 s
+   anhaengen (die anderen beiden PT1-Bloecke entfernen).
+2. Reglertyp PID waehlen, im Panel "Einstellregel anwenden" das Verfahren
+   "Ziegler-Nichols, Sprungantwort" waehlen und uebernehmen. Das Diagramm zeigt
+   jetzt eine typische PID-Sprungantwort mit sichtbarem Ueberschwingen.
+3. Auf "+ Snapshot hinzufuegen" klicken - diese Einstellung ist jetzt als
+   Referenz eingefroren.
+4. Kp im Regler-Panel von Hand etwas verkleinern (z. B. auf drei Viertel des
+   Werts) und erneut einen Snapshot aufnehmen. In der Vergleichstabelle stehen
+   beide Kurven nebeneinander: kleineres Kp heisst meist weniger Ueberschwingen,
+   aber laengere Anregelzeit.
+5. Stoergroessensprung aktivieren: Δz auf einen kleinen negativen Wert setzen
+   (z. B. -0,3) und tz auf einen Zeitpunkt nach dem ersten Einschwingen legen.
+   Die violette gestrichelte Markierung "Stoersprung" zeigt im Diagramm, wo die
+   Stoerung eintritt; bei funktionierendem I-Anteil regelt die aktuelle Kurve
+   danach wieder auf w zurueck - gut zu sehen im Vergleich mit den
+   eingefrorenen (von der Stoerung nicht betroffenen) Snapshots.
+
 ## Loslegen
 
 ```bash
