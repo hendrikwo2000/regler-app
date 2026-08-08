@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Diagramm from './teile/Diagramm'
 import type { Anzeigeschalter } from './teile/Diagramm'
 import Kennwerttafel from './teile/Kennwerttafel'
+import Kurvenvergleich from './teile/Kurvenvergleich'
 import Reglerfeld from './teile/Reglerfeld'
 import Stoerungsfeld from './teile/Stoerungsfeld'
 import Streckenliste from './teile/Streckenliste'
@@ -12,6 +13,8 @@ import type { Wendetangente } from './rechnen/einstellregeln'
 import type { Begrenzung, ReglerParameter, Stoergroesse, Streckenblock } from './rechnen/typen'
 import { exportiereCsv, exportierePng, exportiereSvg } from './export'
 import { knapp } from './teile/formate'
+import { MAX_SNAPSHOTS } from './teile/snapshot'
+import type { Snapshot } from './teile/snapshot'
 
 type Thema = 'automatisch' | 'hell' | 'dunkel'
 
@@ -34,6 +37,7 @@ export default function App() {
     tz: waehleDauer(START_STRECKE, START_REGLER, true) / 2,
   }))
   const [tangente, setTangente] = useState<Wendetangente | null>(null)
+  const [snapshots, setSnapshots] = useState<Snapshot[]>([])
   const [dauerText, setDauerText] = useState('')
   const [thema, setThema] = useState<Thema>('automatisch')
   const [systemDunkel, setSystemDunkel] = useState(
@@ -122,10 +126,19 @@ export default function App() {
     schalter,
     begrenzung,
     stoerung,
+    snapshots,
   }
 
   const schalte = (feld: keyof Anzeigeschalter) =>
     setSchalter((alt) => ({ ...alt, [feld]: !alt[feld] }))
+
+  const snapshotZaehler = useRef(0)
+  const snapshotHinzu = () => {
+    if (snapshots.length >= MAX_SNAPSHOTS) return
+    const id = `s${Date.now().toString(36)}${(snapshotZaehler.current++).toString(36)}`
+    setSnapshots((alt) => [...alt, { id, t: ergebnis.t, y: ergebnis.y, regler, kennwerte }])
+  }
+  const snapshotEntfernen = (id: string) => setSnapshots((alt) => alt.filter((s) => s.id !== id))
 
   const [exportFehler, setExportFehler] = useState<string | null>(null)
 
@@ -271,6 +284,13 @@ export default function App() {
             begrenzungAktiv={begrenzung.aktiv}
           />
 
+          <Kurvenvergleich
+            snapshots={snapshots}
+            onSnapshotHinzu={snapshotHinzu}
+            onSnapshotEntfernen={snapshotEntfernen}
+            aktuelleKennwerte={kennwerte}
+          />
+
           <div className="export">
             <h2>Export</h2>
             <div className="knopfreihe">
@@ -285,7 +305,7 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => exportiereCsv(ergebnis, kennwerte, regler, strecke, begrenzung, stoerung)}
+                onClick={() => exportiereCsv(ergebnis, kennwerte, regler, strecke, begrenzung, stoerung, snapshots)}
               >
                 Kennwerte und Daten als CSV
               </button>

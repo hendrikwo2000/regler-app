@@ -11,6 +11,8 @@ import type { Kennwerte } from '../rechnen/kennwerte'
 import type { Wendetangente } from '../rechnen/einstellregeln'
 import type { Begrenzung, Simulationsergebnis, Stoergroesse } from '../rechnen/typen'
 import { knapp } from './formate'
+import { snapshotBezeichnung } from './snapshot'
+import type { Snapshot } from './snapshot'
 
 export interface Anzeigeschalter {
   stellgroesse: boolean
@@ -34,6 +36,7 @@ interface Farben {
   tangente: string
   saettigung: string
   stoerung: string
+  snapshots: string[]
 }
 
 const HELL: Farben = {
@@ -50,6 +53,7 @@ const HELL: Farben = {
   tangente: '#be123c',
   saettigung: '#dc2626',
   stoerung: '#7c3aed',
+  snapshots: ['#d97706', '#0d9488', '#db2777', '#65a30d'],
 }
 
 const DUNKEL: Farben = {
@@ -66,6 +70,7 @@ const DUNKEL: Farben = {
   tangente: '#fb7185',
   saettigung: '#f87171',
   stoerung: '#a78bfa',
+  snapshots: ['#fbbf24', '#2dd4bf', '#f472b6', '#a3e635'],
 }
 
 export const BREITE = 940
@@ -139,6 +144,7 @@ interface Props {
   dunkel: boolean
   begrenzung?: Begrenzung
   stoerung?: Stoergroesse
+  snapshots?: Snapshot[]
   /** true = Fassung fuer den Export: helle Farben, kein Fadenkreuz */
   fuerExport?: boolean
   svgRef?: React.Ref<SVGSVGElement>
@@ -153,6 +159,7 @@ export default function Diagramm({
   dunkel,
   begrenzung,
   stoerung,
+  snapshots = [],
   fuerExport = false,
   svgRef,
 }: Props) {
@@ -163,6 +170,7 @@ export default function Diagramm({
   const tEnde = Math.max(
     ergebnis.t[ergebnis.t.length - 1] || 1,
     zeigeOffen ? offen!.t[offen!.t.length - 1] : 0,
+    ...snapshots.map((s) => s.t[s.t.length - 1] || 0),
   )
 
   // Wertebereich der linken Achse
@@ -178,6 +186,7 @@ export default function Diagramm({
   beruecksichtige(ergebnis.y, ergebnis.t)
   if (schalter.regelabweichung) beruecksichtige(ergebnis.e, ergebnis.t)
   if (zeigeOffen) beruecksichtige(offen!.y, offen!.t)
+  for (const snap of snapshots) beruecksichtige(snap.y, snap.t)
   const luft = (oben - unten) * 0.08 || 0.1
   unten -= luft
   oben += luft
@@ -255,6 +264,9 @@ export default function Diagramm({
   if (zeigeOffen) legende.push({ farbe: f.offen, text: 'Strecke ohne Regler' })
   if (tangente && schalter.offeneAntwort)
     legende.push({ farbe: f.tangente, text: 'Wendetangente', gestrichelt: true })
+  snapshots.forEach((snap, i) =>
+    legende.push({ farbe: f.snapshots[i % f.snapshots.length], text: snapshotBezeichnung(i, snap.regler), gestrichelt: true }),
+  )
 
   return (
     <svg
@@ -425,6 +437,19 @@ export default function Diagramm({
           strokeWidth={2.2}
         />
       )}
+
+      {/* Snapshots: eingefrorene Kurven frueherer Einstellungen zum Vergleich */}
+      {snapshots.map((snap, i) => (
+        <path
+          key={snap.id}
+          d={pfad(snap.t, snap.y, xAbb, yAbb, tEnde)}
+          fill="none"
+          stroke={f.snapshots[i % f.snapshots.length]}
+          strokeWidth={1.8}
+          strokeOpacity={0.75}
+          strokeDasharray="7 4"
+        />
+      ))}
 
       {/* Regelgroesse */}
       <path d={pfad(ergebnis.t, ergebnis.y, xAbb, yAbb, tEnde)} fill="none" stroke={f.y} strokeWidth={2.4} />

@@ -6,6 +6,8 @@
 import { BREITE, HOEHE } from './teile/Diagramm'
 import { csvZahl } from './teile/formate'
 import { zeigtTn, zeigtTvN } from './rechnen/regler'
+import { snapshotBezeichnung } from './teile/snapshot'
+import type { Snapshot } from './teile/snapshot'
 import type { Kennwerte } from './rechnen/kennwerte'
 import type { Begrenzung, ReglerParameter, Simulationsergebnis, Stoergroesse, Streckenblock } from './rechnen/typen'
 
@@ -90,6 +92,7 @@ export function exportiereCsv(
   strecke: Streckenblock[],
   begrenzung: Begrenzung,
   stoerung: Stoergroesse,
+  snapshots: Snapshot[] = [],
   dateiname = 'sprungantwort.csv',
 ): void {
   const stoerungAktiv = stoerung.dz !== 0
@@ -130,6 +133,37 @@ export function exportiereCsv(
     'Stoergroessensprung',
     stoerungAktiv ? `Δz=${csvZahl(stoerung.dz, 4)} ab tz=${csvZahl(stoerung.tz, 4)} s` : 'aus',
   )
+
+  // Snapshots werden NICHT als zusaetzliche Zeitreihen-Spalten exportiert:
+  // jeder Snapshot hat seine eigene Schrittweite/Laenge (je nach Strecke und
+  // Regler zum Zeitpunkt der Aufnahme), ein gemeinsames Zeitraster gaebe es
+  // nur durch Interpolation - das waeren dann keine Rohdaten mehr, sondern
+  // erfundene Zwischenwerte. Robuster: die Zeitreihe bleibt bei der aktiven
+  // Kurve, die Snapshots stehen als reine Kennwerte (keine Zeitreihen, also
+  // unproblematisch) zum Vergleich im Kopf.
+  if (snapshots.length > 0) {
+    kopf(
+      'Kurvenvergleich',
+      `${snapshots.length} Snapshot(s) - nur die aktive Kurve wird unten als Zeitreihe exportiert`,
+    )
+    snapshots.forEach((snap, i) => {
+      const r = snap.regler
+      const k = snap.kennwerte
+      kopf(
+        snapshotBezeichnung(i, r),
+        `Kp=${csvZahl(r.kp, 4)}` +
+          (zeigtTn(r.typ) ? `; Tn=${csvZahl(r.tn, 4)} s` : '') +
+          (zeigtTvN(r.typ) ? `; Tv=${csvZahl(r.tv, 4)} s; N=${csvZahl(r.n, 2)}` : '') +
+          `; ue=${k.ueberschwingen === null ? '-' : csvZahl(k.ueberschwingen, 3) + ' %'}` +
+          `; Anregelzeit=${k.anregelzeit === null ? '-' : csvZahl(k.anregelzeit, 4) + ' s'}` +
+          `; Ausregelzeit=${k.ausregelzeit === null ? '-' : csvZahl(k.ausregelzeit, 4) + ' s'}` +
+          `; Anstiegszeit=${k.anstiegszeit === null ? '-' : csvZahl(k.anstiegszeit, 4) + ' s'}` +
+          `; bleibende Regelabweichung=${csvZahl(k.bleibendeRegelabweichung, 6)}` +
+          `; ITAE=${k.itae === null ? '-' : csvZahl(k.itae, 6)}`,
+      )
+    })
+  }
+
   zeilen.push('')
   zeilen.push(stoerungAktiv ? 't in s;y;u;e;z' : 't in s;y;u;e')
   for (let i = 0; i < ergebnis.t.length; i++) {

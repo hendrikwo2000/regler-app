@@ -35,6 +35,7 @@ src/rechnen/     der fachliche Kern, ohne React - hier steckt die Physik
   einstellregeln.ts  Schwingungsversuch, Wendetangente, alle Tabellen
   *.test.ts        Tests gegen Systeme mit bekannter Loesung
 src/teile/       React-Komponenten (Diagramm ist ein eigenes SVG)
+  snapshot.ts      Datentyp und Bezeichnung fuer den Kurvenvergleich, keine Komponente
 src/export.ts    PNG / SVG / CSV
 ```
 
@@ -92,6 +93,14 @@ Simulationsdauer bis tz plus noch einmal so viel Zeit wie fuer den
 Fuehrungssprung selbst - sonst haette die "eingeschwungen"-Erkennung die
 Rechnung schon vor der Stoerung fuer fertig gehalten und sie waere aus der
 Kurve herausgefallen.
+
+**Snapshots exportieren nicht als CSV-Zeitreihe.** Jeder Snapshot kann eine
+andere Schrittweite und Laenge haben (je nachdem, welche Strecke/Regler zum
+Zeitpunkt der Aufnahme galten) - zusaetzliche Spalten pro Snapshot gaebe es
+nur durch Interpolation auf ein gemeinsames Zeitraster, und das waeren dann
+erfundene statt gemessene Werte. Robuster: die Zeitreihe bleibt bei der
+aktiven Kurve, die Snapshots stehen als reine Kennwerte (keine Zeitreihen,
+also unproblematisch) im CSV-Kopf zum Vergleich.
 
 ## Einstellregeln
 
