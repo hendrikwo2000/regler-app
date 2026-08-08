@@ -7,7 +7,7 @@ import { BREITE, HOEHE } from './teile/Diagramm'
 import { csvZahl } from './teile/formate'
 import { zeigtTn, zeigtTvN } from './rechnen/regler'
 import type { Kennwerte } from './rechnen/kennwerte'
-import type { Begrenzung, ReglerParameter, Simulationsergebnis, Streckenblock } from './rechnen/typen'
+import type { Begrenzung, ReglerParameter, Simulationsergebnis, Stoergroesse, Streckenblock } from './rechnen/typen'
 
 function speichere(daten: Blob, dateiname: string): void {
   const adresse = URL.createObjectURL(daten)
@@ -89,8 +89,10 @@ export function exportiereCsv(
   regler: ReglerParameter,
   strecke: Streckenblock[],
   begrenzung: Begrenzung,
+  stoerung: Stoergroesse,
   dateiname = 'sprungantwort.csv',
 ): void {
+  const stoerungAktiv = stoerung.dz !== 0
   const zeilen: string[] = []
   const kopf = (name: string, wert: string) => zeilen.push(`# ${name};${wert}`)
 
@@ -124,12 +126,23 @@ export function exportiereCsv(
   if (begrenzung.aktiv) {
     kopf('Zeit in Saettigung', `${csvZahl(kennwerte.saettigungsAnteil * 100, 2)} %`)
   }
+  kopf(
+    'Stoergroessensprung',
+    stoerungAktiv ? `Δz=${csvZahl(stoerung.dz, 4)} ab tz=${csvZahl(stoerung.tz, 4)} s` : 'aus',
+  )
   zeilen.push('')
-  zeilen.push('t in s;y;u;e')
+  zeilen.push(stoerungAktiv ? 't in s;y;u;e;z' : 't in s;y;u;e')
   for (let i = 0; i < ergebnis.t.length; i++) {
-    zeilen.push(
-      [csvZahl(ergebnis.t[i], 6), csvZahl(ergebnis.y[i], 6), csvZahl(ergebnis.u[i], 6), csvZahl(ergebnis.e[i], 6)].join(';'),
-    )
+    const spalten = [
+      csvZahl(ergebnis.t[i], 6),
+      csvZahl(ergebnis.y[i], 6),
+      csvZahl(ergebnis.u[i], 6),
+      csvZahl(ergebnis.e[i], 6),
+    ]
+    if (stoerungAktiv) {
+      spalten.push(csvZahl(ergebnis.t[i] >= stoerung.tz ? stoerung.dz : 0, 6))
+    }
+    zeilen.push(spalten.join(';'))
   }
 
   // BOM (als Fluchtsymbol geschrieben, sonst ist es im Quelltext unsichtbar),

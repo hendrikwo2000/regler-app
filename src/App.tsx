@@ -3,12 +3,13 @@ import Diagramm from './teile/Diagramm'
 import type { Anzeigeschalter } from './teile/Diagramm'
 import Kennwerttafel from './teile/Kennwerttafel'
 import Reglerfeld from './teile/Reglerfeld'
+import Stoerungsfeld from './teile/Stoerungsfeld'
 import Streckenliste from './teile/Streckenliste'
 import Vorschlagsfeld from './teile/Vorschlagsfeld'
 import { berechneKennwerte } from './rechnen/kennwerte'
-import { simuliere } from './rechnen/kreis'
+import { simuliere, waehleDauer } from './rechnen/kreis'
 import type { Wendetangente } from './rechnen/einstellregeln'
-import type { Begrenzung, ReglerParameter, Streckenblock } from './rechnen/typen'
+import type { Begrenzung, ReglerParameter, Stoergroesse, Streckenblock } from './rechnen/typen'
 import { exportiereCsv, exportierePng, exportiereSvg } from './export'
 import { knapp } from './teile/formate'
 
@@ -28,6 +29,10 @@ export default function App() {
   const [sollwert, setSollwert] = useState(1)
   const [toleranz, setToleranz] = useState(0.05)
   const [begrenzung, setBegrenzung] = useState<Begrenzung>({ aktiv: false, uMin: 0, uMax: 10 })
+  const [stoerung, setStoerung] = useState<Stoergroesse>(() => ({
+    dz: 0,
+    tz: waehleDauer(START_STRECKE, START_REGLER, true) / 2,
+  }))
   const [tangente, setTangente] = useState<Wendetangente | null>(null)
   const [dauerText, setDauerText] = useState('')
   const [thema, setThema] = useState<Thema>('automatisch')
@@ -67,8 +72,8 @@ export default function App() {
   })()
 
   const ergebnis = useMemo(
-    () => simuliere({ strecke, regler, sollwert, geschlossen: true, dauer: manuelleDauer, begrenzung }),
-    [strecke, regler, sollwert, manuelleDauer, begrenzung],
+    () => simuliere({ strecke, regler, sollwert, geschlossen: true, dauer: manuelleDauer, begrenzung, stoerung }),
+    [strecke, regler, sollwert, manuelleDauer, begrenzung, stoerung],
   )
 
   const offen = useMemo(
@@ -116,6 +121,7 @@ export default function App() {
     tangente: tangenteSkaliert,
     schalter,
     begrenzung,
+    stoerung,
   }
 
   const schalte = (feld: keyof Anzeigeschalter) =>
@@ -161,6 +167,7 @@ export default function App() {
             <h2>Regelstrecke</h2>
             <p className="leise">Bloecke wirken in Reihe: der Ausgang eines Blocks ist der Eingang des naechsten.</p>
             <Streckenliste bloecke={strecke} onBloecke={setStrecke} />
+            <Stoerungsfeld stoerung={stoerung} onStoerung={setStoerung} />
           </section>
 
           <section>
@@ -278,7 +285,7 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => exportiereCsv(ergebnis, kennwerte, regler, strecke, begrenzung)}
+                onClick={() => exportiereCsv(ergebnis, kennwerte, regler, strecke, begrenzung, stoerung)}
               >
                 Kennwerte und Daten als CSV
               </button>

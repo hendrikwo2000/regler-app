@@ -57,6 +57,13 @@ export interface Begrenzung {
   uMax: number
 }
 
+export interface Stoergroesse {
+  /** Hoehe des Stoergroessensprungs. 0 = deaktiviert (Standard). */
+  dz: number
+  /** Zeitpunkt in Sekunden, ab dem z(t) = dz gilt. */
+  tz: number
+}
+
 export interface Simulationsvorgabe {
   strecke: Streckenblock[]
   regler: ReglerParameter
@@ -72,6 +79,8 @@ export interface Simulationsvorgabe {
   roh?: boolean
   /** Stellgroessenbegrenzung mit Anti-Windup (Conditional Integration). Ohne Angabe: aus. */
   begrenzung?: Begrenzung
+  /** Stoergroessensprung am Streckeneingang. Ohne Angabe oder dz = 0: aus. */
+  stoerung?: Stoergroesse
 }
 
 export interface Simulationsergebnis {

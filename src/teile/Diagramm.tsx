@@ -9,7 +9,7 @@
 import { useState } from 'react'
 import type { Kennwerte } from '../rechnen/kennwerte'
 import type { Wendetangente } from '../rechnen/einstellregeln'
-import type { Begrenzung, Simulationsergebnis } from '../rechnen/typen'
+import type { Begrenzung, Simulationsergebnis, Stoergroesse } from '../rechnen/typen'
 import { knapp } from './formate'
 
 export interface Anzeigeschalter {
@@ -33,6 +33,7 @@ interface Farben {
   band: string
   tangente: string
   saettigung: string
+  stoerung: string
 }
 
 const HELL: Farben = {
@@ -48,6 +49,7 @@ const HELL: Farben = {
   band: '#0b5fa5',
   tangente: '#be123c',
   saettigung: '#dc2626',
+  stoerung: '#7c3aed',
 }
 
 const DUNKEL: Farben = {
@@ -63,6 +65,7 @@ const DUNKEL: Farben = {
   band: '#60a5fa',
   tangente: '#fb7185',
   saettigung: '#f87171',
+  stoerung: '#a78bfa',
 }
 
 export const BREITE = 940
@@ -135,6 +138,7 @@ interface Props {
   schalter: Anzeigeschalter
   dunkel: boolean
   begrenzung?: Begrenzung
+  stoerung?: Stoergroesse
   /** true = Fassung fuer den Export: helle Farben, kein Fadenkreuz */
   fuerExport?: boolean
   svgRef?: React.Ref<SVGSVGElement>
@@ -148,6 +152,7 @@ export default function Diagramm({
   schalter,
   dunkel,
   begrenzung,
+  stoerung,
   fuerExport = false,
   svgRef,
 }: Props) {
@@ -460,6 +465,28 @@ export default function Diagramm({
                 fontFamily="system-ui, sans-serif"
               >
                 Ausregelzeit
+              </text>
+            </>
+          )}
+          {stoerung && stoerung.dz !== 0 && stoerung.tz >= 0 && stoerung.tz <= tEnde && (
+            <>
+              <line
+                x1={xAbb(stoerung.tz)}
+                y1={flaeche.y}
+                x2={xAbb(stoerung.tz)}
+                y2={flaeche.y + flaeche.hoehe}
+                stroke={f.stoerung}
+                strokeWidth={1.5}
+                strokeDasharray="6 3"
+              />
+              <text
+                x={xAbb(stoerung.tz) + 5}
+                y={flaeche.y + flaeche.hoehe - 8}
+                fontSize={11}
+                fill={f.stoerung}
+                fontFamily="system-ui, sans-serif"
+              >
+                Stoersprung
               </text>
             </>
           )}

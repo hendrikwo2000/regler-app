@@ -540,6 +540,104 @@ describe('Stellgroessenbegrenzung und Anti-Windup', () => {
   })
 })
 
+describe('Stoergroessensprung', () => {
+  it('laesst das Verhalten bei dz = 0 exakt unveraendert (Pflicht-Akzeptanzkriterium)', () => {
+    const strecke = [pt1(2, 1.5)]
+    const regler = pRegler(3)
+    const gemeinsam = {
+      strecke,
+      regler,
+      sollwert: 1,
+      geschlossen: true,
+      dauer: 5,
+      schrittweite: 0.001,
+      roh: true,
+    } as const
+    const ohne = simuliere(gemeinsam)
+    const mitAusgeschalteterStoerung = simuliere({ ...gemeinsam, stoerung: { dz: 0, tz: 2 } })
+    let maxAbweichung = 0
+    for (let i = 0; i < ohne.y.length; i++) {
+      maxAbweichung = Math.max(maxAbweichung, Math.abs(ohne.y[i] - mitAusgeschalteterStoerung.y[i]))
+    }
+    expect(maxAbweichung).toBe(0)
+  })
+
+  it('folgt vor tz der Ruhelage und ab tz der analytischen Stoerantwort einer PT1-Strecke mit P-Regler', () => {
+    // Sollwert 0: vor tz herrscht Ruhe (y = 0), ab tz wirkt z(t) am selben
+    // Streckeneingang wie sonst u - die Stoerantwort hat deshalb dieselbe
+    // Form wie eine normale Sprungantwort, nur mit K*dz statt w als Ziel und
+    // um tz verschoben.
+    const K = 2
+    const T1 = 1.5
+    const Kp = 3
+    const dz = 1
+    const tz = 2
+    const erg = simuliere({
+      strecke: [pt1(K, T1)],
+      regler: pRegler(Kp),
+      sollwert: 0,
+      geschlossen: true,
+      dauer: 6,
+      schrittweite: 0.0005,
+      roh: true,
+      stoerung: { dz, tz },
+    })
+    const kreisverstaerkung = Kp * K
+    const tErsatz = T1 / (1 + kreisverstaerkung)
+    const yEnd = (K * dz) / (1 + kreisverstaerkung)
+    let maxFehler = 0
+    for (let i = 0; i < erg.t.length; i++) {
+      const t = erg.t[i]
+      const erwartet = t < tz ? 0 : yEnd * (1 - Math.exp(-(t - tz) / tErsatz))
+      maxFehler = Math.max(maxFehler, Math.abs(erg.y[i] - erwartet))
+    }
+    // z(t) springt genau auf einen Rasterpunkt: wie bei der Totzeit an einer
+    // Sprungstelle (siehe "Totzeit"-Tests oben) macht RK4 mit fester
+    // Schrittweite dort einen einmaligen Fehler von der Groessenordnung
+    // h/6 * Ableitungssprung, hier K*dz/T1 - kein Modellfehler.
+    const ableitungssprung = (K * dz) / T1
+    expect(maxFehler).toBeLessThan((ableitungssprung / 6) * erg.schrittweite * 2)
+  })
+
+  it('regelt einen Stoersprung nach dem Erreichen des Sollwerts wieder aus (I-Anteil)', () => {
+    const erg = simuliere({
+      strecke: [pt1(1, 1)],
+      regler: { typ: 'PI', kp: 2, tn: 1, tv: 0, n: 10 },
+      sollwert: 1,
+      geschlossen: true,
+      stoerung: { dz: -0.5, tz: 5 },
+    })
+    expect(erg.instabil).toBe(false)
+    expect(erg.eingeschwungen).toBe(true)
+    const k = berechneKennwerte(erg.t, erg.y, 1, 0.05, erg.endwert)
+    expect(k.bleibendeRegelabweichung).toBeCloseTo(0, 2)
+  })
+
+  it('meldet, wenn tz ausserhalb der (fest vorgegebenen) Simulationsdauer liegt', () => {
+    const erg = simuliere({
+      strecke: [pt1(1, 1)],
+      regler: pRegler(1),
+      sollwert: 1,
+      geschlossen: true,
+      dauer: 3,
+      stoerung: { dz: 1, tz: 10 },
+    })
+    expect(erg.hinweise.join(' ')).toContain('tz')
+  })
+
+  it('deckt einen spaeten Stoersprung auch bei automatischer Dauer ab, statt ihn abzuschneiden', () => {
+    const erg = simuliere({
+      strecke: [pt1(1, 1)],
+      regler: pRegler(1),
+      sollwert: 1,
+      geschlossen: true,
+      stoerung: { dz: 0.3, tz: 20 },
+    })
+    expect(erg.dauer).toBeGreaterThan(20)
+    expect(erg.hinweise.join(' ')).not.toContain('tz')
+  })
+})
+
 describe('Stabilitaet', () => {
   it('erkennt einen weglaufenden Kreis', () => {
     const erg = simuliere({

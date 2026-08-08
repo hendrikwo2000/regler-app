@@ -351,6 +351,12 @@ input[type='range'] {
   color: var(--leise);
 }
 
+.stoerung {
+  border-top: 1px dashed var(--rand);
+  margin-top: 12px;
+  padding-top: 10px;
+}
+
 /* --- Diagramm --- */
 
 .diagramm-rahmen {

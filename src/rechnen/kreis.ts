@@ -4,7 +4,14 @@
 import { erzeugeRk4Puffer, rk4Schritt } from './solver'
 import { REGLER_ZUSTAENDE, filterzeit, hatDAnteil, hatIAnteil, reglerAbleitung, stellgroesse } from './regler'
 import { Streckenkette } from './strecke'
-import type { Begrenzung, ReglerParameter, Simulationsergebnis, Simulationsvorgabe, Streckenblock } from './typen'
+import type {
+  Begrenzung,
+  ReglerParameter,
+  Simulationsergebnis,
+  Simulationsvorgabe,
+  Stoergroesse,
+  Streckenblock,
+} from './typen'
 
 /**
  * Ob die Stellgroesse gerade so weit ausschlagen will, dass sie die
@@ -21,6 +28,12 @@ function friertIntegratorEin(uUnclamped: number, e: number, begrenzung: Begrenzu
 function begrenzeStellgroesse(u: number, begrenzung: Begrenzung | undefined): number {
   if (!begrenzung?.aktiv) return u
   return Math.min(begrenzung.uMax, Math.max(begrenzung.uMin, u))
+}
+
+/** Stoergroesse z(t): 0 vor tz, danach dz - 0, wenn keine Stoerung vorgegeben ist. */
+function stoerwert(zeitIndex: number, schrittweite: number, stoerung: Stoergroesse | undefined): number {
+  if (!stoerung || stoerung.dz === 0) return 0
+  return zeitIndex * schrittweite >= stoerung.tz ? stoerung.dz : 0
 }
 
 /** Obergrenze der Rechenschritte je Lauf. Darueber wird die Schrittweite angehoben. */
@@ -94,16 +107,28 @@ function charakteristischeZeit(b: Streckenblock): number {
   return d >= 1 ? b.t * (d + Math.sqrt(d * d - 1)) : b.t / d
 }
 
-/** Grosszuegige Obergrenze der Simulationsdauer. */
+/**
+ * Grosszuegige Obergrenze der Simulationsdauer.
+ *
+ * Mit Stoergroessensprung muss die Dauer mindestens bis tz reichen, dazu noch
+ * einmal so viel Zeit wie fuer den Fuehrungssprung selbst - sonst kann die
+ * "eingeschwungen"-Erkennung die Rechnung schon fuer fertig halten, bevor die
+ * Stoerung ueberhaupt eintritt, und der Sprung faellt aus der Kurve heraus.
+ */
 export function waehleDauer(
   strecke: Streckenblock[],
   regler: ReglerParameter,
   geschlossen: boolean,
+  stoerung?: Stoergroesse,
 ): number {
   const summe = strecke.reduce((s, b) => s + charakteristischeZeit(b), 0)
   let dauer = 10 * summe
   if (geschlossen && hatIAnteil(regler)) dauer += 5 * regler.tn
-  return Math.max(dauer, 0.05)
+  dauer = Math.max(dauer, 0.05)
+  if (geschlossen && stoerung && stoerung.dz !== 0 && stoerung.tz > 0) {
+    dauer = Math.max(dauer, stoerung.tz + dauer)
+  }
+  return dauer
 }
 
 interface RohErgebnis {
@@ -128,6 +153,7 @@ function integriere(
   schrittweite: number,
   schritte: number,
   begrenzung: Begrenzung | undefined,
+  stoerung: Stoergroesse | undefined,
 ): RohErgebnis {
   const groesse = REGLER_ZUSTAENDE + kette.zustandsGroesse
   const x = new Float64Array(groesse)
@@ -147,7 +173,9 @@ function integriere(
 
   // Begrenzung und Anti-Windup gelten an jeder RK4-Zwischenstufe, nicht nur
   // an den aufgezeichneten Rasterpunkten - sonst saehe die Strecke zwischen
-  // zwei Schritten kurz eine Stellgroesse ausserhalb ihrer Grenzen.
+  // zwei Schritten kurz eine Stellgroesse ausserhalb ihrer Grenzen. Die
+  // Stoergroesse greift erst hinter dem Regler, am Streckeneingang - der
+  // Regler selbst "sieht" sie nicht direkt, nur ueber die Rueckwirkung auf y.
   const ableitung = (zeitIndex: number, zustand: Float64Array, ziel: Float64Array): void => {
     const yAkt = ausgang(zeitIndex, zustand)
     const eAkt = sollwert - yAkt
@@ -155,7 +183,8 @@ function integriere(
     const integratorAktiv = !geschlossen || !friertIntegratorEin(uUnclamped, eAkt, begrenzung)
     reglerAbleitung(regler, eAkt, zustand[1], ziel, 0, integratorAktiv)
     const uAngewandt = geschlossen ? begrenzeStellgroesse(uUnclamped, begrenzung) : uUnclamped
-    kette.durchlauf(zeitIndex, zustand, REGLER_ZUSTAENDE, uAngewandt, ziel, REGLER_ZUSTAENDE)
+    const streckeneingang = geschlossen ? uAngewandt + stoerwert(zeitIndex, schrittweite, stoerung) : uAngewandt
+    kette.durchlauf(zeitIndex, zustand, REGLER_ZUSTAENDE, streckeneingang, ziel, REGLER_ZUSTAENDE)
   }
 
   let instabil = false
@@ -170,7 +199,8 @@ function integriere(
     const eAkt = sollwert - yAkt
     const uUnclamped = geschlossen ? stellgroesse(regler, eAkt, x[0], x[1]) : sollwert
     const uAkt = geschlossen ? begrenzeStellgroesse(uUnclamped, begrenzung) : uUnclamped
-    kette.zeichneAuf(i, x, REGLER_ZUSTAENDE, uAkt)
+    const streckeneingang = geschlossen ? uAkt + stoerwert(i, schrittweite, stoerung) : uAkt
+    kette.zeichneAuf(i, x, REGLER_ZUSTAENDE, streckeneingang)
 
     t[i] = i * schrittweite
     y[i] = yAkt
@@ -212,10 +242,11 @@ function laufe(
   schrittweite: number,
   dauer: number,
   begrenzung: Begrenzung | undefined,
+  stoerung: Stoergroesse | undefined,
 ): RohErgebnis {
   const schritte = Math.min(MAX_SCHRITTE, Math.max(10, Math.round(dauer / schrittweite)))
   const kette = new Streckenkette(strecke, schrittweite)
-  return integriere(kette, regler, sollwert, geschlossen, schrittweite, schritte, begrenzung)
+  return integriere(kette, regler, sollwert, geschlossen, schrittweite, schritte, begrenzung, stoerung)
 }
 
 /**
@@ -356,7 +387,7 @@ function duenneAus(roh: RohErgebnis, bis: number, yEnd: number): RohErgebnis {
 
 export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
   const hinweise: string[] = []
-  const { strecke, regler, sollwert, geschlossen, begrenzung } = vorgabe
+  const { strecke, regler, sollwert, geschlossen, begrenzung, stoerung } = vorgabe
 
   if (strecke.length === 0) {
     return {
@@ -378,7 +409,7 @@ export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
   }
 
   let schrittweite = vorgabe.schrittweite ?? waehleSchrittweite(strecke, regler, geschlossen)
-  const dauerGrenze = waehleDauer(strecke, regler, geschlossen)
+  const dauerGrenze = waehleDauer(strecke, regler, geschlossen, stoerung)
 
   // Erst kurz rechnen, dann verlaengern, solange die Kurve noch laeuft. So
   // bleibt eine schnelle Regelung billig und eine traege bekommt trotzdem
@@ -387,7 +418,16 @@ export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
     vorgabe.dauer ??
     Math.min(dauerGrenze, Math.max(200 * schrittweite, dauerGrenze / (1 + Math.abs(regler.kp * streckenverstaerkung(strecke)))))
 
-  let roh = laufe(strecke, regler, sollwert, geschlossen, schrittweite, dauer, begrenzung)
+  // Der erste Versuch muss die Stoerung UND ihr Abklingen schon mit abdecken -
+  // sonst sieht die "eingeschwungen"-Pruefung nur die ruhige Kurve vor tz und
+  // bricht die Verlaengerung ab, bevor die Stoerantwort ueberhaupt gerechnet
+  // wurde. dauerGrenze deckt das schon ab (siehe waehleDauer), deshalb reicht
+  // es, direkt dorthin zu springen statt "kurz starten und verlaengern".
+  if (vorgabe.dauer === undefined && geschlossen && stoerung && stoerung.dz !== 0 && stoerung.tz > 0) {
+    dauer = Math.max(dauer, dauerGrenze)
+  }
+
+  let roh = laufe(strecke, regler, sollwert, geschlossen, schrittweite, dauer, begrenzung, stoerung)
 
   if (vorgabe.dauer === undefined) {
     for (let versuch = 0; versuch < MAX_VERLAENGERUNGEN; versuch++) {
@@ -397,14 +437,14 @@ export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
       // naechste Lauf wuerde an derselben Stelle abgeschnitten.
       if (roh.t[roh.t.length - 1] < 0.95 * dauer) break
       dauer *= 2
-      roh = laufe(strecke, regler, sollwert, geschlossen, schrittweite, dauer, begrenzung)
+      roh = laufe(strecke, regler, sollwert, geschlossen, schrittweite, dauer, begrenzung, stoerung)
     }
   }
 
   // Gegenprobe bei scheinbarer Instabilitaet: ein zu grosser Schritt kann
   // dieselbe weglaufende Kurve erzeugen wie ein wirklich instabiler Kreis.
   if (roh.instabil) {
-    const feiner = laufe(strecke, regler, sollwert, geschlossen, schrittweite / 5, dauer, begrenzung)
+    const feiner = laufe(strecke, regler, sollwert, geschlossen, schrittweite / 5, dauer, begrenzung, stoerung)
     if (!feiner.instabil) {
       schrittweite = schrittweite / 5
       roh = feiner
@@ -433,6 +473,14 @@ export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
     hinweise.push(
       'Die Zeitkonstanten liegen sehr weit auseinander. Die Simulation wurde nach ' +
         `${MAX_SCHRITTE.toLocaleString('de-DE')} Schritten beendet, die Kurve ist deshalb kuerzer als gewuenscht.`,
+    )
+  }
+
+  if (geschlossen && stoerung && stoerung.dz !== 0 && (stoerung.tz < 0 || stoerung.tz > tatsaechlicheDauer)) {
+    hinweise.push(
+      `Der Zeitpunkt tz = ${stoerung.tz.toLocaleString('de-DE')} s des Stoergroessensprungs liegt ausserhalb ` +
+        `der Simulationsdauer (0 bis ${tatsaechlicheDauer.toLocaleString('de-DE', { maximumFractionDigits: 2 })} s) ` +
+        'und wird deshalb nicht wirksam.',
     )
   }
 

@@ -85,6 +85,14 @@ dieselbe Idee, nur auf die vorhandene Zustandsraum-Architektur uebertragen.
 Begrenzung und Einfrieren gelten auch an den RK4-Zwischenstufen, nicht nur an
 den aufgezeichneten Rasterpunkten.
 
+**Der Stoergroessensprung z(t)** wirkt additiv auf den Streckeneingang
+(`u_applied + z`), erst hinter Begrenzung und Anti-Windup. `waehleDauer` in
+`kreis.ts` bezieht tz mit ein und verlaengert die automatische
+Simulationsdauer bis tz plus noch einmal so viel Zeit wie fuer den
+Fuehrungssprung selbst - sonst haette die "eingeschwungen"-Erkennung die
+Rechnung schon vor der Stoerung fuer fertig gehalten und sie waere aus der
+Kurve herausgefallen.
+
 ## Einstellregeln
 
 Alle Faktoren stehen in `src/rechnen/einstellregeln.ts` als Tabelle beieinander -
@@ -124,7 +132,7 @@ Wendetangente bei einer Strecke ohne Verzugszeit.
   einen RK4-Schritt. Ein Verfahren mit fester Schrittweite kann eine Sprungstelle
   nicht exakt treffen; der Fehler ist genau h/6 gross, tritt einmalig an der
   Flanke auf und halbiert sich mit der Schrittweite. Ein Test prueft genau das.
-- Keine Stoergroessenaufschaltung, kein Bode-Diagramm. Bewusst nicht in v1.
+- Kein Bode-Diagramm. Bewusst nicht in v1.
 - Liegen die Zeitkonstanten extrem weit auseinander, greift die Grenze von
   300 000 Rechenschritten. Die Oberflaeche sagt das dann.
 
