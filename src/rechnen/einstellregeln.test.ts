@@ -139,4 +139,13 @@ describe('Vorschlag', () => {
     expect(erg.vorschlag.regler.tn).toBe(0)
     expect(erg.vorschlag.regler.tv).toBe(0)
   })
+
+  it('lehnt I-, D- und PD-Regler sauber ab statt Tabellenwerte zu erfinden', () => {
+    for (const typ of ['I', 'D', 'PD'] as const) {
+      const erg = berechneVorschlag(dreifachPt1, typ, 'zn-schwing')
+      expect(erg.erfolg).toBe(false)
+      if (erg.erfolg) return
+      expect(erg.grund).toContain('P-, PI- und PID-Regler')
+    }
+  })
 })

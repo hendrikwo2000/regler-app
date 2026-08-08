@@ -79,7 +79,8 @@ export default function App() {
   )
 
   const kennwerte = useMemo(
-    () => berechneKennwerte(ergebnis.t, ergebnis.y, sollwert, toleranz, ergebnis.endwert),
+    () =>
+      berechneKennwerte(ergebnis.t, ergebnis.y, sollwert, toleranz, ergebnis.endwert, ergebnis.itae, ergebnis.uMax),
     [ergebnis, sollwert, toleranz],
   )
 

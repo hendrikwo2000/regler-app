@@ -1,6 +1,7 @@
 // Reglertyp und Reglerparameter.
 
 import Schieber from './Schieber'
+import { zeigtTn, zeigtTvN } from '../rechnen/regler'
 import type { ReglerParameter, Reglertyp } from '../rechnen/typen'
 
 interface Props {
@@ -12,12 +13,32 @@ interface Props {
 
 const TYPEN: { typ: Reglertyp; erklaerung: string }[] = [
   { typ: 'P', erklaerung: 'nur Verstaerkung, bleibende Regelabweichung' },
+  { typ: 'I', erklaerung: 'nur Integralanteil, raeumt die bleibende Regelabweichung weg, aber traege' },
+  {
+    typ: 'D',
+    erklaerung:
+      'nur (realer) Differentialanteil. Ein reiner D-Regler regelt eine bleibende Regelabweichung ' +
+      'nicht aus, da er nur auf Aenderungen reagiert - bei konstanter Regelabweichung liefert er keine ' +
+      'Stellgroesse mehr. In der Praxis kaum eigenstaendig verwendet, hier zu Demonstrationszwecken.',
+  },
   { typ: 'PI', erklaerung: 'I-Anteil raeumt die bleibende Regelabweichung weg' },
+  { typ: 'PD', erklaerung: 'D-Anteil reagiert auf die Aenderung, bleibende Regelabweichung bleibt bestehen' },
   { typ: 'PID', erklaerung: 'zusaetzlicher D-Anteil reagiert auf die Aenderung' },
 ]
 
+const FORMEL: Record<Reglertyp, string> = {
+  P: 'u(t) = Kp·e(t)',
+  I: 'u(t) = (Kp/Tn)·∫e(t)dt',
+  D: 'u(t) = Kp·Tv·de(t)/dt',
+  PI: 'u(t) = Kp·e(t) + (Kp/Tn)·∫e(t)dt',
+  PD: 'u(t) = Kp·e(t) + Kp·Tv·de(t)/dt',
+  PID: 'u(t) = Kp·e(t) + (Kp/Tn)·∫e(t)dt + Kp·Tv·de(t)/dt',
+}
+
 export default function Reglerfeld({ regler, onRegler, sollwert, onSollwert }: Props) {
   const aktuell = TYPEN.find((t) => t.typ === regler.typ)
+  const mitTn = zeigtTn(regler.typ)
+  const mitTvN = zeigtTvN(regler.typ)
 
   return (
     <div className="reglerfeld">
@@ -35,7 +56,7 @@ export default function Reglerfeld({ regler, onRegler, sollwert, onSollwert }: P
       </div>
       <p className="typ-erklaerung">{aktuell?.erklaerung}</p>
 
-      <p className="formelzeile">u(t) = Kp·e(t) + (Kp/Tn)·∫e(t)dt + Kp·Tv·de(t)/dt</p>
+      <p className="formelzeile">{FORMEL[regler.typ]}</p>
 
       <Schieber
         bezeichnung="Verstaerkung"
@@ -54,8 +75,8 @@ export default function Reglerfeld({ regler, onRegler, sollwert, onSollwert }: P
         min={0.01}
         max={100}
         logarithmisch
-        aus={regler.typ === 'P'}
-        hinweis={regler.typ === 'P' ? 'beim P-Regler abgeschaltet' : undefined}
+        aus={!mitTn}
+        hinweis={!mitTn ? 'nur bei I-, PI- und PID-Regler' : undefined}
         onWert={(tn) => onRegler({ ...regler, tn: Math.max(0.001, tn) })}
       />
       <Schieber
@@ -66,8 +87,8 @@ export default function Reglerfeld({ regler, onRegler, sollwert, onSollwert }: P
         min={0.01}
         max={100}
         logarithmisch
-        aus={regler.typ !== 'PID'}
-        hinweis={regler.typ !== 'PID' ? 'nur beim PID-Regler' : undefined}
+        aus={!mitTvN}
+        hinweis={!mitTvN ? 'nur bei D-, PD- und PID-Regler' : undefined}
         onWert={(tv) => onRegler({ ...regler, tv: Math.max(0, tv) })}
       />
       <Schieber
@@ -77,7 +98,7 @@ export default function Reglerfeld({ regler, onRegler, sollwert, onSollwert }: P
         min={2}
         max={100}
         logarithmisch
-        aus={regler.typ !== 'PID'}
+        aus={!mitTvN}
         hinweis="realer D-Anteil: Tf = Tv/N. Grosses N heisst naeher am idealen D."
         onWert={(n) => onRegler({ ...regler, n: Math.max(1, n) })}
       />

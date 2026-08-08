@@ -181,13 +181,15 @@ input[type='range'] {
   margin: 2px 0 0;
 }
 
-.themawahl,
-.typwahl {
+.themawahl {
   display: inline-flex;
   gap: 4px;
 }
 
 .typwahl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
   margin-bottom: 4px;
 }
 

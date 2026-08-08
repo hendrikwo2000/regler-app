@@ -5,6 +5,7 @@
 
 import { BREITE, HOEHE } from './teile/Diagramm'
 import { csvZahl } from './teile/formate'
+import { zeigtTn, zeigtTvN } from './rechnen/regler'
 import type { Kennwerte } from './rechnen/kennwerte'
 import type { ReglerParameter, Simulationsergebnis, Streckenblock } from './rechnen/typen'
 
@@ -96,8 +97,8 @@ export function exportiereCsv(
   kopf('Regelstrecke', beschreibeStrecke(strecke))
   kopf('Reglertyp', regler.typ)
   kopf('Kp', csvZahl(regler.kp, 4))
-  if (regler.typ !== 'P') kopf('Tn in s', csvZahl(regler.tn, 4))
-  if (regler.typ === 'PID') {
+  if (zeigtTn(regler.typ)) kopf('Tn in s', csvZahl(regler.tn, 4))
+  if (zeigtTvN(regler.typ)) {
     kopf('Tv in s', csvZahl(regler.tv, 4))
     kopf('N (Filterfaktor des D-Anteils)', csvZahl(regler.n, 2))
   }
@@ -111,7 +112,10 @@ export function exportiereCsv(
   )
   kopf('Anregelzeit in s', kennwerte.anregelzeit === null ? '-' : csvZahl(kennwerte.anregelzeit, 4))
   kopf('Ausregelzeit in s', kennwerte.ausregelzeit === null ? '-' : csvZahl(kennwerte.ausregelzeit, 4))
+  kopf('Anstiegszeit in s', kennwerte.anstiegszeit === null ? '-' : csvZahl(kennwerte.anstiegszeit, 4))
   kopf('bleibende Regelabweichung', csvZahl(kennwerte.bleibendeRegelabweichung, 6))
+  kopf('ITAE', kennwerte.itae === null ? '-' : csvZahl(kennwerte.itae, 6))
+  kopf('Maximale Stellgroesse |u|max', kennwerte.uMax === null ? '-' : csvZahl(kennwerte.uMax, 6))
   zeilen.push('')
   zeilen.push('t in s;y;u;e')
   for (let i = 0; i < ergebnis.t.length; i++) {

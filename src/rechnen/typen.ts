@@ -1,15 +1,15 @@
 // Datentypen des Rechenkerns. Bewusst frei von React, damit der fachliche
 // Teil ohne Oberflaeche getestet werden kann.
 
-export type Reglertyp = 'P' | 'PI' | 'PID'
+export type Reglertyp = 'P' | 'I' | 'D' | 'PI' | 'PD' | 'PID'
 
 export interface ReglerParameter {
   typ: Reglertyp
   /** Verstaerkung des Reglers */
   kp: number
-  /** Nachstellzeit in Sekunden (nur bei PI und PID wirksam) */
+  /** Nachstellzeit in Sekunden (nur bei I, PI und PID wirksam) */
   tn: number
-  /** Vorhaltzeit in Sekunden (nur bei PID wirksam) */
+  /** Vorhaltzeit in Sekunden (nur bei D, PD und PID wirksam) */
   tv: number
   /**
    * Filterfaktor des realen D-Anteils: Tf = Tv / n.
@@ -90,6 +90,15 @@ export interface Simulationsergebnis {
   eingeschwungen: boolean
   /** Simulation wurde wegen Weglaufens abgebrochen */
   instabil: boolean
+  /**
+   * ITAE (Integral von t*|e(t)|) aus der VOLLEN Rechnung, mit der
+   * Trapezregel auf dem festen Zeitraster der Simulation aufsummiert - nicht
+   * aus der fuer die Anzeige ausgeduennten Kurve, die wuerde das Integral
+   * verfaelschen.
+   */
+  itae: number
+  /** Groesster Betrag der Stellgroesse ueber die volle Rechnung. */
+  uMax: number
   /** Meldungen, die in der Oberflaeche sichtbar werden sollen */
   hinweise: string[]
 }

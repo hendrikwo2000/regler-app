@@ -1,8 +1,9 @@
 # Regelkreis-Simulator
 
-Regelstrecke (PT1, PT2, Totzeit, beliebig verkettet) und PID-Regler einstellen,
-Sprungantwort des geschlossenen Kreises samt Kennwerten live sehen, Diagramm und
-Daten exportieren. Reines Frontend, kein Backend, keine Datenspeicherung.
+Regelstrecke (PT1, PT2, Totzeit, beliebig verkettet) und Regler (P, I, D, PI, PD,
+PID) einstellen, Sprungantwort des geschlossenen Kreises samt Kennwerten live
+sehen, Diagramm und Daten exportieren. Reines Frontend, kein Backend, keine
+Datenspeicherung.
 
 Live: **regler-app.pages.dev**, geplant unter **regler.it-wolf.org**
 
@@ -28,9 +29,9 @@ Im Agentenbetrieb liegt der Dev-Server als Eintrag `regler` in
 src/rechnen/     der fachliche Kern, ohne React - hier steckt die Physik
   solver.ts        Runge-Kutta 4. Ordnung, feste Schrittweite
   strecke.ts       PT1/PT2 im Zustandsraum, Totzeit als Ringpuffer
-  regler.ts        PID in Standardform, D-Anteil als DT1
+  regler.ts        P/I/D-Anteile einzeln zuschaltbar, D-Anteil als DT1
   kreis.ts         Schrittweite, Simulationsdauer, Zuschnitt, Stabilitaet
-  kennwerte.ts     ue, Anregel-, Ausregelzeit, bleibende Regelabweichung
+  kennwerte.ts     ue, An-/Ausregel-/Anstiegszeit, bleibende Regelabweichung, ITAE
   einstellregeln.ts  Schwingungsversuch, Wendetangente, alle Tabellen
   *.test.ts        Tests gegen Systeme mit bekannter Loesung
 src/teile/       React-Komponenten (Diagramm ist ein eigenes SVG)
@@ -58,16 +59,29 @@ mit P-Regler hat T1/(1+Kp·Ks)).
 
 **Kennwerte kommen aus der vollen Rechnung**, die angezeigte Kurve ist danach
 auf den interessanten Bereich zugeschnitten. Ohne diese Trennung meldete ein
-PI-Regler eine bleibende Regelabweichung, die es gar nicht gibt.
+PI-Regler eine bleibende Regelabweichung, die es gar nicht gibt. ITAE und
+|u|max gelten aus demselben Grund fuer die volle Rechnung, mit der Trapezregel
+auf dem festen Zeitraster aufsummiert statt auf der fuer die Anzeige
+ausgeduennten Kurve.
 
 **Das Toleranzband bezieht sich auf den Beharrungswert** y(unendlich),
 umschaltbar zwischen ±1 %, ±2 % und ±5 %.
+
+**Reglertypen P, I, D, PI, PD, PID** schalten P-, I- und D-Anteil einzeln zu -
+ein reiner D-Regler etwa hat keinen P-Anteil und keinen I-Anteil, siehe
+`hatPAnteil`/`hatIAnteil`/`hatDAnteil` in `regler.ts`. Ein reiner I- oder
+D-Regler ist kein Standardtyp der Regelungstechnik und in der Praxis kaum
+eigenstaendig im Einsatz - hier zu Demonstrationszwecken eingebaut, der
+D-Regler mit entsprechendem Warnhinweis in der Oberflaeche.
 
 ## Einstellregeln
 
 Alle Faktoren stehen in `src/rechnen/einstellregeln.ts` als Tabelle beieinander -
 **gegen das eigene Tabellenbuch pruefen**, es kursieren leicht unterschiedliche
-CHR-Varianten. Eingebaut sind:
+CHR-Varianten. Sie gelten nur fuer P-, PI- und PID-Regler - Ziegler-Nichols und
+CHR kennen keine eigenen Faktoren fuer I-, D- oder PD-Regler, das Vorschlagsfeld
+lehnt diese drei Typen deshalb mit Begruendung ab statt Werte zu erfinden.
+Eingebaut sind:
 
 - Ziegler-Nichols, Schwingungsversuch (Kkrit, Tkrit)
 - Ziegler-Nichols, Sprungantwort (Tu, Tg, Ks)

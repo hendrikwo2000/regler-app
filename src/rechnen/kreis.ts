@@ -95,6 +95,10 @@ interface RohErgebnis {
   u: Float64Array
   e: Float64Array
   instabil: boolean
+  /** ITAE der vollen Rechnung, siehe Kommentar an Simulationsergebnis.itae. */
+  itae: number
+  /** Groesster Betrag der Stellgroesse der vollen Rechnung. */
+  uMax: number
 }
 
 function integriere(
@@ -131,6 +135,9 @@ function integriere(
 
   let instabil = false
   let letzter = schritte
+  let itae = 0
+  let uMax = 0
+  let vorigerItaeBeitrag = 0
 
   for (let i = 0; i <= schritte; i++) {
     const yAkt = ausgang(i, x)
@@ -142,6 +149,11 @@ function integriere(
     y[i] = yAkt
     u[i] = uAkt
     e[i] = eAkt
+
+    const itaeBeitrag = t[i] * Math.abs(eAkt)
+    if (i > 0) itae += 0.5 * (itaeBeitrag + vorigerItaeBeitrag) * schrittweite
+    vorigerItaeBeitrag = itaeBeitrag
+    uMax = Math.max(uMax, Math.abs(uAkt))
 
     if (!Number.isFinite(yAkt) || Math.abs(yAkt) > INSTABIL_SCHWELLE) {
       instabil = true
@@ -157,6 +169,8 @@ function integriere(
     u: u.subarray(0, letzter + 1),
     e: e.subarray(0, letzter + 1),
     instabil,
+    itae,
+    uMax,
   }
 }
 
@@ -263,6 +277,8 @@ function duenneAus(roh: RohErgebnis, bis: number, yEnd: number): RohErgebnis {
       u: roh.u.subarray(0, n),
       e: roh.e.subarray(0, n),
       instabil: roh.instabil,
+      itae: roh.itae,
+      uMax: roh.uMax,
     }
   }
   const breite = Math.ceil(n / ZIELPUNKTE)
@@ -294,7 +310,7 @@ function duenneAus(roh: RohErgebnis, bis: number, yEnd: number): RohErgebnis {
     u[k] = roh.u[i]
     e[k] = roh.e[i]
   }
-  return { t, y, u, e, instabil: roh.instabil }
+  return { t, y, u, e, instabil: roh.instabil, itae: roh.itae, uMax: roh.uMax }
 }
 
 export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
@@ -313,6 +329,8 @@ export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
       endwert: 0,
       eingeschwungen: true,
       instabil: false,
+      itae: 0,
+      uMax: 0,
       hinweise: ['Die Regelstrecke hat keinen Block - ohne Strecke gibt es nichts zu regeln.'],
     }
   }
@@ -388,6 +406,8 @@ export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
       endwert,
       eingeschwungen,
       instabil,
+      itae: roh.itae,
+      uMax: roh.uMax,
       hinweise,
     }
   }
@@ -406,6 +426,8 @@ export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
     endwert,
     eingeschwungen,
     instabil: false,
+    itae: roh.itae,
+    uMax: roh.uMax,
     hinweise,
   }
 }

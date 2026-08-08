@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { simuliere } from './kreis'
 import { berechneKennwerte } from './kennwerte'
+import { hatDAnteil, hatIAnteil } from './regler'
 import type { ReglerParameter, Streckenblock } from './typen'
 
 const pRegler = (kp: number): ReglerParameter => ({ typ: 'P', kp, tn: 0, tv: 0, n: 10 })
@@ -77,6 +78,11 @@ describe('PT1-Strecke mit P-Regler', () => {
 
   it('haelt die Stellgroesse endlich (kein Nadelimpuls beim Sprung)', () => {
     expect(erg.u[0]).toBeCloseTo(Kp, 9)
+  })
+
+  it('liefert die Anstiegszeit T_ers * ln(9) (10 % auf 90 % des Hubs)', () => {
+    const k = berechneKennwerte(erg.t, erg.y, 1)
+    expect(k.anstiegszeit).toBeCloseTo(tErsatz * Math.log(9), 3)
   })
 })
 
@@ -300,6 +306,120 @@ describe('Kennwerte', () => {
     }
     const k = berechneKennwerte(t, y, 1)
     expect(k.eingeschwungen).toBe(false)
+  })
+})
+
+describe('Neue Reglertypen (I, D, PD)', () => {
+  it('I-Regler hat am Anfang keine Stellgroesse - der Integrator startet bei 0', () => {
+    const erg = simuliere({
+      strecke: [pt1(2, 1.5)],
+      regler: { typ: 'I', kp: 3, tn: 2, tv: 0, n: 10 },
+      sollwert: 1,
+      geschlossen: true,
+      dauer: 5,
+      schrittweite: 0.01,
+      roh: true,
+    })
+    expect(erg.u[0]).toBeCloseTo(0, 9)
+  })
+
+  it('I-Regler raeumt die bleibende Regelabweichung weg wie ein PI-Regler', () => {
+    const erg = simuliere({
+      strecke: [pt1(2, 1.5)],
+      regler: { typ: 'I', kp: 3, tn: 2, tv: 0, n: 10 },
+      sollwert: 1,
+      geschlossen: true,
+    })
+    const k = berechneKennwerte(erg.t, erg.y, 1, 0.05, erg.endwert)
+    expect(erg.eingeschwungen).toBe(true)
+    // Toleranz passend zum Einschwing-Band (RUHE_BAND = 0,001) der
+    // automatischen Simulationsdauer, nicht zur Analytik wie beim P-Regler.
+    expect(k.bleibendeRegelabweichung).toBeCloseTo(0, 3)
+  })
+
+  it('D-Regler springt bei t=0 auf Kp*N*w - der reale D-Anteil reagiert sofort auf den Sprung', () => {
+    const Kp = 2
+    const N = 10
+    const erg = simuliere({
+      strecke: [pt1(1, 1)],
+      regler: { typ: 'D', kp: Kp, tn: 0, tv: 0.3, n: N },
+      sollwert: 1,
+      geschlossen: true,
+      dauer: 5,
+      schrittweite: 0.005,
+      roh: true,
+    })
+    expect(erg.u[0]).toBeCloseTo(Kp * N * 1, 6)
+  })
+
+  it('D-Regler regelt eine bleibende Regelabweichung nicht aus (DC-Verstaerkung des Kreises ist null)', () => {
+    const erg = simuliere({
+      strecke: [pt1(1, 1)],
+      regler: { typ: 'D', kp: 1, tn: 0, tv: 0.5, n: 10 },
+      sollwert: 1,
+      geschlossen: true,
+    })
+    const k = berechneKennwerte(erg.t, erg.y, 1, 0.05, erg.endwert)
+    expect(erg.eingeschwungen).toBe(true)
+    expect(k.yEnd).toBeCloseTo(0, 2)
+    expect(k.bleibendeRegelabweichung).toBeCloseTo(1, 2)
+  })
+
+  it('PD-Regler hat keinen I-Anteil, PI-Regler keinen D-Anteil', () => {
+    const pdRegler: ReglerParameter = { typ: 'PD', kp: 1, tn: 5, tv: 0.5, n: 10 }
+    const piRegler: ReglerParameter = { typ: 'PI', kp: 1, tn: 5, tv: 0.5, n: 10 }
+    expect(hatIAnteil(pdRegler)).toBe(false)
+    expect(hatDAnteil(piRegler)).toBe(false)
+    expect(hatIAnteil(piRegler)).toBe(true)
+    expect(hatDAnteil(pdRegler)).toBe(true)
+  })
+})
+
+describe('ITAE und maximale Stellgroesse', () => {
+  const strecke = [pt1(2, 1.5)]
+  const regler = pRegler(3)
+
+  it('itae stimmt mit der Trapezregel ueber die volle (rohe) Kurve ueberein', () => {
+    const erg = simuliere({
+      strecke,
+      regler,
+      sollwert: 1,
+      geschlossen: true,
+      dauer: 5,
+      schrittweite: 0.01,
+      roh: true,
+    })
+    let erwartet = 0
+    for (let i = 1; i < erg.t.length; i++) {
+      const f0 = erg.t[i - 1] * Math.abs(erg.e[i - 1])
+      const f1 = erg.t[i] * Math.abs(erg.e[i])
+      erwartet += 0.5 * (f0 + f1) * (erg.t[i] - erg.t[i - 1])
+    }
+    expect(erg.itae).toBeCloseTo(erwartet, 6)
+  })
+
+  it('uMax ist das Maximum von |u(t)|', () => {
+    const erg = simuliere({
+      strecke,
+      regler,
+      sollwert: 1,
+      geschlossen: true,
+      dauer: 5,
+      schrittweite: 0.01,
+      roh: true,
+    })
+    let erwartet = 0
+    for (let i = 0; i < erg.u.length; i++) erwartet = Math.max(erwartet, Math.abs(erg.u[i]))
+    expect(erg.uMax).toBeCloseTo(erwartet, 9)
+  })
+
+  it('itae und uMax bleiben beim Zuschneiden/Ausduennen fuer die Anzeige erhalten', () => {
+    const gemeinsam = { strecke, regler, sollwert: 1, geschlossen: true, dauer: 5, schrittweite: 0.0005 } as const
+    const roh = simuliere({ ...gemeinsam, roh: true })
+    const angezeigt = simuliere(gemeinsam)
+    expect(angezeigt.t.length).toBeLessThan(roh.t.length)
+    expect(angezeigt.itae).toBeCloseTo(roh.itae, 9)
+    expect(angezeigt.uMax).toBeCloseTo(roh.uMax, 9)
   })
 })
 

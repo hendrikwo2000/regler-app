@@ -38,6 +38,11 @@ export default function Kennwerttafel({ kennwerte, sollwert, toleranz, onToleran
       titel: 'ab hier bleibt die Kurve im Toleranzband',
     },
     {
+      name: 'Anstiegszeit',
+      wert: kennwerte.anstiegszeit === null ? '–' : `${knapp(kennwerte.anstiegszeit)} s`,
+      titel: 'von 10 % bis 90 % des Hubs - nicht zu verwechseln mit der Anregelzeit (Toleranzband)',
+    },
+    {
       // Feste Nachkommastellen statt Exponentialschreibweise: beim PI-Regler
       // bleibt numerisch ein Rest von 1e-5 stehen, und "5e-5" liest sich wie
       // ein Messwert, obwohl da fachlich schlicht null steht.
@@ -46,6 +51,16 @@ export default function Kennwerttafel({ kennwerte, sollwert, toleranz, onToleran
       titel: 'w − y(t → ∞)',
     },
     { name: 'Beharrungswert y(∞)', wert: zahl(kennwerte.yEnd, 3) },
+    {
+      name: 'ITAE',
+      wert: kennwerte.itae === null ? '–' : knapp(kennwerte.itae),
+      titel: 'Integral von t · |e(t)| dt - je kleiner, desto schneller und ruhiger die Regelung insgesamt',
+    },
+    {
+      name: 'Maximale Stellgroesse |u|max',
+      wert: kennwerte.uMax === null ? '–' : knapp(kennwerte.uMax),
+      titel: 'groesster Betrag von u(t) ueber den gesamten Verlauf',
+    },
     { name: 'Sollwert w', wert: zahl(sollwert, 3) },
   ]
 

@@ -18,6 +18,13 @@ export interface Kennwerte {
   anregelzeit: number | null
   /** ab hier bleibt die Kurve im Toleranzband */
   ausregelzeit: number | null
+  /**
+   * Zeit vom ersten Erreichen 10 % bis zum ersten Erreichen 90 % des Hubs
+   * (Beharrungswert - Startwert). Getrennt von der Anregelzeit zu verstehen:
+   * die Anregelzeit misst den Eintritt ins Toleranzband, die Anstiegszeit
+   * die reine Anstiegsflanke am Anfang.
+   */
+  anstiegszeit: number | null
   /** w - y(unendlich) */
   bleibendeRegelabweichung: number
   /** halbe Bandbreite in Einheiten von y */
@@ -26,6 +33,10 @@ export interface Kennwerte {
   toleranz: number
   /** Kurve steht am Ende ruhig - sonst sind die Werte nur Schaetzungen */
   eingeschwungen: boolean
+  /** ITAE aus der vollen Rechnung, null wenn nicht mitgegeben. */
+  itae: number | null
+  /** Groesster Betrag der Stellgroesse aus der vollen Rechnung, null wenn nicht mitgegeben. */
+  uMax: number | null
 }
 
 /** Mittelwert der letzten Prozent der Kurve als Beharrungswert. */
@@ -54,10 +65,53 @@ function kreuzung(
   return t[index - 1] + begrenzt * (t[index] - t[index - 1])
 }
 
+/** Lineare Interpolation des Zeitpunkts, an dem y die Schwelle kreuzt. */
+function schwellenZeit(t: Float64Array, y: Float64Array, index: number, schwelle: number): number {
+  if (index <= 0) return t[0]
+  const vorher = y[index - 1]
+  const jetzt = y[index]
+  const spanne = jetzt - vorher
+  if (Math.abs(spanne) < 1e-15) return t[index]
+  const anteil = (schwelle - vorher) / spanne
+  const begrenzt = Math.min(1, Math.max(0, anteil))
+  return t[index - 1] + begrenzt * (t[index] - t[index - 1])
+}
+
+/**
+ * Zeit vom ersten Erreichen 10 % bis zum ersten Erreichen 90 % des Hubs
+ * (yEnd - yStart). null, wenn der Hub praktisch null ist oder eine der
+ * beiden Schwellen nie erreicht wird.
+ */
+function anstiegszeitBerechnen(t: Float64Array, y: Float64Array, yEnd: number): number | null {
+  const yStart = y[0]
+  const hub = yEnd - yStart
+  if (Math.abs(hub) < 1e-9) return null
+  const steigt = hub > 0
+  const schwelle10 = yStart + 0.1 * hub
+  const schwelle90 = yStart + 0.9 * hub
+
+  let t10: number | null = null
+  let t90: number | null = null
+  for (let i = 0; i < y.length; i++) {
+    if (t10 === null && (steigt ? y[i] >= schwelle10 : y[i] <= schwelle10)) {
+      t10 = schwellenZeit(t, y, i, schwelle10)
+    }
+    if (t10 !== null && t90 === null && (steigt ? y[i] >= schwelle90 : y[i] <= schwelle90)) {
+      t90 = schwellenZeit(t, y, i, schwelle90)
+      break
+    }
+  }
+  if (t10 === null || t90 === null) return null
+  return Math.max(0, t90 - t10)
+}
+
 /**
  * @param yEndVorgabe Beharrungswert aus der vollen Rechnung. Die uebergebene
  *   Kurve ist fuer die Anzeige zugeschnitten; ihr eigenes Ende ist als
  *   Endwert nur die zweitbeste Quelle.
+ * @param itaeVorgabe ITAE aus der vollen Rechnung (siehe kreis.ts) - auf der
+ *   fuer die Anzeige ausgeduennten Kurve waere das Integral verfaelscht.
+ * @param uMaxVorgabe |u|_max aus der vollen Rechnung, aus demselben Grund.
  */
 export function berechneKennwerte(
   t: Float64Array,
@@ -65,6 +119,8 @@ export function berechneKennwerte(
   sollwert: number,
   toleranz = 0.05,
   yEndVorgabe?: number,
+  itaeVorgabe?: number,
+  uMaxVorgabe?: number,
 ): Kennwerte {
   const yEnd = yEndVorgabe !== undefined && Number.isFinite(yEndVorgabe) ? yEndVorgabe : endwert(y)
   const bezug = Math.abs(yEnd) > 1e-9 ? Math.abs(yEnd) : Math.abs(sollwert) || 1
@@ -117,6 +173,8 @@ export function berechneKennwerte(
     }
   }
 
+  const anstiegszeit = anstiegszeitBerechnen(t, y, yEnd)
+
   return {
     yEnd,
     yExtrem,
@@ -124,9 +182,12 @@ export function berechneKennwerte(
     ueberschwingen,
     anregelzeit,
     ausregelzeit,
+    anstiegszeit,
     bleibendeRegelabweichung: sollwert - yEnd,
     bandbreite,
     toleranz,
     eingeschwungen,
+    itae: itaeVorgabe !== undefined && Number.isFinite(itaeVorgabe) ? itaeVorgabe : null,
+    uMax: uMaxVorgabe !== undefined && Number.isFinite(uMaxVorgabe) ? uMaxVorgabe : null,
   }
 }

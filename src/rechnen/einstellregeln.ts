@@ -8,6 +8,17 @@
 import { simuliere, streckenverstaerkung, waehleSchrittweite } from './kreis'
 import type { Reglertyp, ReglerParameter, Streckenblock } from './typen'
 
+/**
+ * Reglertypen, fuer die Ziegler-Nichols/CHR ueberhaupt Faktoren angeben.
+ * I-, D- und PD-Regler kommen in diesen Tabellenwerken nicht vor - dafuer
+ * Werte zu erfinden waere keine Einstellregel mehr, sondern eine Behauptung.
+ */
+export type EinstellbarerReglertyp = 'P' | 'PI' | 'PID'
+
+export function istEinstellbar(typ: Reglertyp): typ is EinstellbarerReglertyp {
+  return typ === 'P' || typ === 'PI' || typ === 'PID'
+}
+
 export type Methode =
   | 'zn-schwing'
   | 'zn-sprung'
@@ -30,7 +41,7 @@ export const METHODEN: { schluessel: Methode; name: string; verfahren: 'schwingv
 // ---------------------------------------------------------------------------
 
 /** Faktoren des Schwingungsversuchs, bezogen auf Kkrit und Tkrit. */
-export const TABELLE_SCHWINGVERSUCH: Record<Reglertyp, { kp: number; tn?: number; tv?: number }> = {
+export const TABELLE_SCHWINGVERSUCH: Record<EinstellbarerReglertyp, { kp: number; tn?: number; tv?: number }> = {
   P: { kp: 0.5 },
   PI: { kp: 0.45, tn: 0.85 },
   PID: { kp: 0.6, tn: 0.5, tv: 0.125 },
@@ -51,7 +62,7 @@ interface SprungFaktoren {
 /** Faktoren aller Verfahren, die mit Tu, Tg und Ks arbeiten. */
 export const TABELLE_SPRUNGANTWORT: Record<
   Exclude<Methode, 'zn-schwing'>,
-  Record<Reglertyp, SprungFaktoren>
+  Record<EinstellbarerReglertyp, SprungFaktoren>
 > = {
   'zn-sprung': {
     P: { kp: 1.0 },
@@ -355,6 +366,16 @@ export function berechneVorschlag(
   methode: Methode,
   n = 10,
 ): { erfolg: true; vorschlag: Vorschlag } | { erfolg: false; grund: string } {
+  if (!istEinstellbar(typ)) {
+    return {
+      erfolg: false,
+      grund:
+        'Automatische Einstellregeln sind nur fuer P-, PI- und PID-Regler hinterlegt - Ziegler-Nichols ' +
+        'und Chien-Hrones-Reswick kennen keine eigenen Faktoren fuer I-, D- oder PD-Regler. Kp, Tn, Tv ' +
+        'und N fuer diesen Reglertyp bitte per Schieber von Hand einstellen.',
+    }
+  }
+
   if (methode === 'zn-schwing') {
     const versuch = schwingungsversuch(strecke)
     if (!versuch.erfolg) return versuch
