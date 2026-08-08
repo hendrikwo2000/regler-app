@@ -9,9 +9,17 @@ interface Props {
   toleranz: number
   onToleranz: (toleranz: number) => void
   instabil: boolean
+  begrenzungAktiv: boolean
 }
 
-export default function Kennwerttafel({ kennwerte, sollwert, toleranz, onToleranz, instabil }: Props) {
+export default function Kennwerttafel({
+  kennwerte,
+  sollwert,
+  toleranz,
+  onToleranz,
+  instabil,
+  begrenzungAktiv,
+}: Props) {
   if (instabil) {
     return (
       <div className="kennwerte kennwerte-instabil">
@@ -63,6 +71,14 @@ export default function Kennwerttafel({ kennwerte, sollwert, toleranz, onToleran
     },
     { name: 'Sollwert w', wert: zahl(sollwert, 3) },
   ]
+
+  if (begrenzungAktiv) {
+    eintraege.push({
+      name: 'Zeit in Saettigung',
+      wert: `${knapp(kennwerte.saettigungsAnteil * 100)} %`,
+      titel: 'Anteil der Simulationsdauer, in dem die Stellgroessenbegrenzung gegriffen hat',
+    })
+  }
 
   return (
     <div className="kennwerte">

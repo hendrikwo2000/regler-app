@@ -37,6 +37,8 @@ export interface Kennwerte {
   itae: number | null
   /** Groesster Betrag der Stellgroesse aus der vollen Rechnung, null wenn nicht mitgegeben. */
   uMax: number | null
+  /** Anteil der Simulationsdauer (0..1) in Saettigung. 0, wenn die Begrenzung aus ist. */
+  saettigungsAnteil: number
 }
 
 /** Mittelwert der letzten Prozent der Kurve als Beharrungswert. */
@@ -112,6 +114,7 @@ function anstiegszeitBerechnen(t: Float64Array, y: Float64Array, yEnd: number): 
  * @param itaeVorgabe ITAE aus der vollen Rechnung (siehe kreis.ts) - auf der
  *   fuer die Anzeige ausgeduennten Kurve waere das Integral verfaelscht.
  * @param uMaxVorgabe |u|_max aus der vollen Rechnung, aus demselben Grund.
+ * @param saettigungsAnteilVorgabe Saettigungsanteil aus der vollen Rechnung.
  */
 export function berechneKennwerte(
   t: Float64Array,
@@ -121,6 +124,7 @@ export function berechneKennwerte(
   yEndVorgabe?: number,
   itaeVorgabe?: number,
   uMaxVorgabe?: number,
+  saettigungsAnteilVorgabe = 0,
 ): Kennwerte {
   const yEnd = yEndVorgabe !== undefined && Number.isFinite(yEndVorgabe) ? yEndVorgabe : endwert(y)
   const bezug = Math.abs(yEnd) > 1e-9 ? Math.abs(yEnd) : Math.abs(sollwert) || 1
@@ -189,5 +193,6 @@ export function berechneKennwerte(
     eingeschwungen,
     itae: itaeVorgabe !== undefined && Number.isFinite(itaeVorgabe) ? itaeVorgabe : null,
     uMax: uMaxVorgabe !== undefined && Number.isFinite(uMaxVorgabe) ? uMaxVorgabe : null,
+    saettigungsAnteil: saettigungsAnteilVorgabe,
   }
 }

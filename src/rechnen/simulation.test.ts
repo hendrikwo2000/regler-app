@@ -423,6 +423,123 @@ describe('ITAE und maximale Stellgroesse', () => {
   })
 })
 
+describe('Stellgroessenbegrenzung und Anti-Windup', () => {
+  const strecke = [pt1(2, 1.5)]
+  const regler: ReglerParameter = { typ: 'PID', kp: 3, tn: 2, tv: 0.3, n: 10 }
+  const gemeinsam = { strecke, regler, sollwert: 1, geschlossen: true, dauer: 5, schrittweite: 0.001 } as const
+
+  it('laesst das Verhalten bei ausgeschalteter Begrenzung exakt unveraendert (Pflicht-Akzeptanzkriterium)', () => {
+    const ohne = simuliere({ ...gemeinsam, roh: true })
+    const mitAusgeschalteterBegrenzung = simuliere({
+      ...gemeinsam,
+      roh: true,
+      begrenzung: { aktiv: false, uMin: -0.1, uMax: 0.1 },
+    })
+    let maxAbweichung = 0
+    for (let i = 0; i < ohne.y.length; i++) {
+      maxAbweichung = Math.max(maxAbweichung, Math.abs(ohne.y[i] - mitAusgeschalteterBegrenzung.y[i]))
+    }
+    expect(maxAbweichung).toBe(0)
+    expect(mitAusgeschalteterBegrenzung.saettigungsAnteil).toBe(0)
+  })
+
+  it('haelt u(t) innerhalb von u_min/u_max, wenn die Begrenzung aktiv ist', () => {
+    const erg = simuliere({
+      ...gemeinsam,
+      roh: true,
+      begrenzung: { aktiv: true, uMin: -0.5, uMax: 0.5 },
+    })
+    for (let i = 0; i < erg.u.length; i++) {
+      expect(erg.u[i]).toBeGreaterThanOrEqual(-0.5 - 1e-12)
+      expect(erg.u[i]).toBeLessThanOrEqual(0.5 + 1e-12)
+    }
+    // Mit dem hohen Kp dieses Reglers wird die enge Grenze auch tatsaechlich erreicht.
+    expect(erg.saettigungsAnteil).toBeGreaterThan(0)
+  })
+
+  /**
+   * Einfacher, von der Produktionslogik unabhaengiger Euler-Vergleichslauf:
+   * PI-Regler mit Stellgroessenbegrenzung, einmal mit und einmal ohne
+   * Conditional Integration. Dient nur als Referenz fuer den
+   * Anti-Windup-Akzeptanztest - kein Teil des Rechenkerns. Euler statt RK4
+   * reicht, weil beide Varianten mit demselben (groben) Verfahren laufen und
+   * nur relativ zueinander verglichen werden.
+   */
+  function naiverEulerVergleich(opts: {
+    K: number
+    T1: number
+    Kp: number
+    Tn: number
+    uMin: number
+    uMax: number
+    sollwert: number
+    dauer: number
+    dt: number
+    antiWindup: boolean
+  }): number[] {
+    const { K, T1, Kp, Tn, uMin, uMax, sollwert, dauer, dt, antiWindup } = opts
+    let y = 0
+    let integrator = 0
+    const werte: number[] = []
+    for (let zeit = 0; zeit <= dauer; zeit += dt) {
+      const e = sollwert - y
+      const uUnclamped = Kp * e + (Kp / Tn) * integrator
+      const gesaettigt = (uUnclamped > uMax && e > 0) || (uUnclamped < uMin && e < 0)
+      if (!antiWindup || !gesaettigt) integrator += e * dt
+      const u = Math.min(uMax, Math.max(uMin, uUnclamped))
+      y += ((-y + K * u) / T1) * dt
+      werte.push(y)
+    }
+    return werte
+  }
+
+  it('Anti-Windup erholt sich nach der Saettigung schneller und mit weniger Ueberschwingen als naive Begrenzung', () => {
+    // Kp hoch genug fuer deutliches Ueberschwingen, u_max/u_min eng genug fuer
+    // Saettigung, aber komfortabel ueber dem stationaeren u (= w/K = 1), sonst
+    // liegt der Beharrungswert selbst schon auf der Grenze.
+    const basis = { K: 1, T1: 1, Kp: 10, Tn: 1, uMin: -2, uMax: 2, sollwert: 1, dauer: 20, dt: 0.001 }
+    const naiv = naiverEulerVergleich({ ...basis, antiWindup: false })
+    const antiWindupReferenz = naiverEulerVergleich({ ...basis, antiWindup: true })
+
+    // Die reale Engine mit Conditional Integration soll sich dem Referenzlauf
+    // annaehern - nicht der naiven Variante ohne Anti-Windup.
+    const kette = [pt1(basis.K, basis.T1)]
+    const piRegler: ReglerParameter = { typ: 'PI', kp: basis.Kp, tn: basis.Tn, tv: 0, n: 10 }
+    const engine = simuliere({
+      strecke: kette,
+      regler: piRegler,
+      sollwert: basis.sollwert,
+      geschlossen: true,
+      dauer: basis.dauer,
+      schrittweite: basis.dt,
+      roh: true,
+      begrenzung: { aktiv: true, uMin: basis.uMin, uMax: basis.uMax },
+    })
+
+    const ueberschwingen = (y: number[] | Float64Array) => {
+      let max = -Infinity
+      for (let i = 0; i < y.length; i++) max = Math.max(max, y[i])
+      return max - basis.sollwert
+    }
+
+    expect(ueberschwingen(antiWindupReferenz)).toBeLessThan(ueberschwingen(naiv))
+    expect(ueberschwingen(engine.y)).toBeLessThan(ueberschwingen(naiv))
+
+    // "Ausregelzeit" wie in kennwerte.ts: Zeitpunkt, ab dem die Kurve
+    // dauerhaft im 2-%-Band um w bleibt - mit Anti-Windup deutlich frueher.
+    const ausregelzeit = (y: number[] | Float64Array, dt: number) => {
+      let letzterAusserhalb = -1
+      for (let i = 0; i < y.length; i++) {
+        if (Math.abs(y[i] - basis.sollwert) > 0.02) letzterAusserhalb = i
+      }
+      return letzterAusserhalb < 0 ? 0 : letzterAusserhalb * dt
+    }
+
+    expect(ausregelzeit(antiWindupReferenz, basis.dt)).toBeLessThan(ausregelzeit(naiv, basis.dt))
+    expect(ausregelzeit(engine.y, engine.schrittweite)).toBeLessThan(ausregelzeit(naiv, basis.dt))
+  })
+})
+
 describe('Stabilitaet', () => {
   it('erkennt einen weglaufenden Kreis', () => {
     const erg = simuliere({

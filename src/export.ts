@@ -7,7 +7,7 @@ import { BREITE, HOEHE } from './teile/Diagramm'
 import { csvZahl } from './teile/formate'
 import { zeigtTn, zeigtTvN } from './rechnen/regler'
 import type { Kennwerte } from './rechnen/kennwerte'
-import type { ReglerParameter, Simulationsergebnis, Streckenblock } from './rechnen/typen'
+import type { Begrenzung, ReglerParameter, Simulationsergebnis, Streckenblock } from './rechnen/typen'
 
 function speichere(daten: Blob, dateiname: string): void {
   const adresse = URL.createObjectURL(daten)
@@ -88,6 +88,7 @@ export function exportiereCsv(
   kennwerte: Kennwerte,
   regler: ReglerParameter,
   strecke: Streckenblock[],
+  begrenzung: Begrenzung,
   dateiname = 'sprungantwort.csv',
 ): void {
   const zeilen: string[] = []
@@ -116,6 +117,13 @@ export function exportiereCsv(
   kopf('bleibende Regelabweichung', csvZahl(kennwerte.bleibendeRegelabweichung, 6))
   kopf('ITAE', kennwerte.itae === null ? '-' : csvZahl(kennwerte.itae, 6))
   kopf('Maximale Stellgroesse |u|max', kennwerte.uMax === null ? '-' : csvZahl(kennwerte.uMax, 6))
+  kopf(
+    'Stellgroessenbegrenzung',
+    begrenzung.aktiv ? `aktiv (u_min=${csvZahl(begrenzung.uMin, 3)}; u_max=${csvZahl(begrenzung.uMax, 3)})` : 'aus',
+  )
+  if (begrenzung.aktiv) {
+    kopf('Zeit in Saettigung', `${csvZahl(kennwerte.saettigungsAnteil * 100, 2)} %`)
+  }
   zeilen.push('')
   zeilen.push('t in s;y;u;e')
   for (let i = 0; i < ergebnis.t.length; i++) {

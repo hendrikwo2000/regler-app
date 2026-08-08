@@ -9,7 +9,7 @@
 import { useState } from 'react'
 import type { Kennwerte } from '../rechnen/kennwerte'
 import type { Wendetangente } from '../rechnen/einstellregeln'
-import type { Simulationsergebnis } from '../rechnen/typen'
+import type { Begrenzung, Simulationsergebnis } from '../rechnen/typen'
 import { knapp } from './formate'
 
 export interface Anzeigeschalter {
@@ -32,6 +32,7 @@ interface Farben {
   offen: string
   band: string
   tangente: string
+  saettigung: string
 }
 
 const HELL: Farben = {
@@ -46,6 +47,7 @@ const HELL: Farben = {
   offen: '#94a3b8',
   band: '#0b5fa5',
   tangente: '#be123c',
+  saettigung: '#dc2626',
 }
 
 const DUNKEL: Farben = {
@@ -60,6 +62,7 @@ const DUNKEL: Farben = {
   offen: '#64748b',
   band: '#60a5fa',
   tangente: '#fb7185',
+  saettigung: '#f87171',
 }
 
 export const BREITE = 940
@@ -96,6 +99,34 @@ function pfad(
   return d
 }
 
+/**
+ * Wie pfad(), aber nur an Punkten, an denen gehoertDazu(i) zutrifft - mit
+ * einem neuen Linienzug (M statt L) nach jeder Luecke. Dient dazu, die
+ * Stellgroesse in Saettigungsphasen farblich abzusetzen, ohne einen
+ * geschlossenen Diagrammbibliotheks-Umweg zu brauchen.
+ */
+function pfadSegmente(
+  t: Float64Array,
+  werte: Float64Array,
+  xAbb: (v: number) => number,
+  yAbb: (v: number) => number,
+  bisZeit: number,
+  gehoertDazu: (index: number) => boolean,
+): string {
+  let d = ''
+  let inSegment = false
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] > bisZeit) break
+    if (!gehoertDazu(i)) {
+      inSegment = false
+      continue
+    }
+    d += (!inSegment ? 'M' : 'L') + xAbb(t[i]).toFixed(2) + ' ' + yAbb(werte[i]).toFixed(2)
+    inSegment = true
+  }
+  return d
+}
+
 interface Props {
   ergebnis: Simulationsergebnis
   kennwerte: Kennwerte
@@ -103,6 +134,7 @@ interface Props {
   tangente: Wendetangente | null
   schalter: Anzeigeschalter
   dunkel: boolean
+  begrenzung?: Begrenzung
   /** true = Fassung fuer den Export: helle Farben, kein Fadenkreuz */
   fuerExport?: boolean
   svgRef?: React.Ref<SVGSVGElement>
@@ -115,6 +147,7 @@ export default function Diagramm({
   tangente,
   schalter,
   dunkel,
+  begrenzung,
   fuerExport = false,
   svgRef,
 }: Props) {
@@ -200,11 +233,19 @@ export default function Diagramm({
     setZeiger(((x - flaeche.x) / flaeche.breite) * tEnde)
   }
 
+  // Saettigungspunkte exakt erkennbar: begrenzeStellgroesse() in kreis.ts
+  // liefert entweder den unveraenderten Wert oder exakt u_min/u_max zurueck,
+  // ein Vergleich auf Gleichheit ist hier also praezise, keine Naeherung.
+  const zeigeSaettigung = schalter.stellgroesse && !!begrenzung?.aktiv
+  const istGesaettigt = (i: number): boolean =>
+    !!begrenzung && (ergebnis.u[i] === begrenzung.uMin || ergebnis.u[i] === begrenzung.uMax)
+
   const legende: { farbe: string; text: string; gestrichelt?: boolean }[] = [
     { farbe: f.y, text: 'y(t) Regelgroesse' },
     { farbe: f.w, text: 'w Sollwert', gestrichelt: true },
   ]
   if (schalter.stellgroesse) legende.push({ farbe: f.u, text: 'u(t) Stellgroesse' })
+  if (zeigeSaettigung) legende.push({ farbe: f.saettigung, text: 'u(t) in Saettigung' })
   if (schalter.regelabweichung) legende.push({ farbe: f.e, text: 'e(t) Regelabweichung' })
   if (zeigeOffen) legende.push({ farbe: f.offen, text: 'Strecke ohne Regler' })
   if (tangente && schalter.offeneAntwort)
@@ -360,11 +401,23 @@ export default function Diagramm({
       {/* Stellgroesse auf der rechten Achse */}
       {schalter.stellgroesse && (
         <path
-          d={pfad(ergebnis.t, ergebnis.u, xAbb, uAbb, tEnde)}
+          d={
+            zeigeSaettigung
+              ? pfadSegmente(ergebnis.t, ergebnis.u, xAbb, uAbb, tEnde, (i) => !istGesaettigt(i))
+              : pfad(ergebnis.t, ergebnis.u, xAbb, uAbb, tEnde)
+          }
           fill="none"
           stroke={f.u}
           strokeWidth={1.6}
           strokeOpacity={0.9}
+        />
+      )}
+      {zeigeSaettigung && (
+        <path
+          d={pfadSegmente(ergebnis.t, ergebnis.u, xAbb, uAbb, tEnde, istGesaettigt)}
+          fill="none"
+          stroke={f.saettigung}
+          strokeWidth={2.2}
         />
       )}
 

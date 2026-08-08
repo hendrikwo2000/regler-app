@@ -8,7 +8,7 @@ import Vorschlagsfeld from './teile/Vorschlagsfeld'
 import { berechneKennwerte } from './rechnen/kennwerte'
 import { simuliere } from './rechnen/kreis'
 import type { Wendetangente } from './rechnen/einstellregeln'
-import type { ReglerParameter, Streckenblock } from './rechnen/typen'
+import type { Begrenzung, ReglerParameter, Streckenblock } from './rechnen/typen'
 import { exportiereCsv, exportierePng, exportiereSvg } from './export'
 import { knapp } from './teile/formate'
 
@@ -27,6 +27,7 @@ export default function App() {
   const [regler, setRegler] = useState<ReglerParameter>(START_REGLER)
   const [sollwert, setSollwert] = useState(1)
   const [toleranz, setToleranz] = useState(0.05)
+  const [begrenzung, setBegrenzung] = useState<Begrenzung>({ aktiv: false, uMin: 0, uMax: 10 })
   const [tangente, setTangente] = useState<Wendetangente | null>(null)
   const [dauerText, setDauerText] = useState('')
   const [thema, setThema] = useState<Thema>('automatisch')
@@ -66,8 +67,8 @@ export default function App() {
   })()
 
   const ergebnis = useMemo(
-    () => simuliere({ strecke, regler, sollwert, geschlossen: true, dauer: manuelleDauer }),
-    [strecke, regler, sollwert, manuelleDauer],
+    () => simuliere({ strecke, regler, sollwert, geschlossen: true, dauer: manuelleDauer, begrenzung }),
+    [strecke, regler, sollwert, manuelleDauer, begrenzung],
   )
 
   const offen = useMemo(
@@ -80,7 +81,16 @@ export default function App() {
 
   const kennwerte = useMemo(
     () =>
-      berechneKennwerte(ergebnis.t, ergebnis.y, sollwert, toleranz, ergebnis.endwert, ergebnis.itae, ergebnis.uMax),
+      berechneKennwerte(
+        ergebnis.t,
+        ergebnis.y,
+        sollwert,
+        toleranz,
+        ergebnis.endwert,
+        ergebnis.itae,
+        ergebnis.uMax,
+        ergebnis.saettigungsAnteil,
+      ),
     [ergebnis, sollwert, toleranz],
   )
 
@@ -105,6 +115,7 @@ export default function App() {
     offen,
     tangente: tangenteSkaliert,
     schalter,
+    begrenzung,
   }
 
   const schalte = (feld: keyof Anzeigeschalter) =>
@@ -159,6 +170,8 @@ export default function App() {
               onRegler={setRegler}
               sollwert={sollwert}
               onSollwert={setSollwert}
+              begrenzung={begrenzung}
+              onBegrenzung={setBegrenzung}
             />
             <p className="leise fussnote">
               Der D-Anteil ist als realer D-Anteil (DT1) mit der Filterzeit Tf = Tv/N gerechnet. Der
@@ -248,6 +261,7 @@ export default function App() {
             toleranz={toleranz}
             onToleranz={setToleranz}
             instabil={ergebnis.instabil}
+            begrenzungAktiv={begrenzung.aktiv}
           />
 
           <div className="export">
@@ -264,7 +278,7 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => exportiereCsv(ergebnis, kennwerte, regler, strecke)}
+                onClick={() => exportiereCsv(ergebnis, kennwerte, regler, strecke, begrenzung)}
               >
                 Kennwerte und Daten als CSV
               </button>

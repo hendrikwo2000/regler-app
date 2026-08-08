@@ -74,6 +74,17 @@ D-Regler ist kein Standardtyp der Regelungstechnik und in der Praxis kaum
 eigenstaendig im Einsatz - hier zu Demonstrationszwecken eingebaut, der
 D-Regler mit entsprechendem Warnhinweis in der Oberflaeche.
 
+**Anti-Windup per Conditional Integration** friert bei aktiver
+Stellgroessenbegrenzung den I-Anteil ein, statt ihn ungebremst weiterlaufen
+zu lassen, solange die Stellgroesse in Richtung tieferer Saettigung will
+(`friertIntegratorEin`/`begrenzeStellgroesse` in `kreis.ts`). Die uebliche
+Lehrbuch-Formulierung ist diskret (`I += (Kp/Tn)*e*dt` je Abtastschritt);
+hier ist der I-Anteil ein kontinuierlicher RK4-Zustand, deshalb wirkt die
+Bedingung als Ableitung, die pro RK4-Teilschritt ausgewertet wird - inhaltlich
+dieselbe Idee, nur auf die vorhandene Zustandsraum-Architektur uebertragen.
+Begrenzung und Einfrieren gelten auch an den RK4-Zwischenstufen, nicht nur an
+den aufgezeichneten Rasterpunkten.
+
 ## Einstellregeln
 
 Alle Faktoren stehen in `src/rechnen/einstellregeln.ts` als Tabelle beieinander -
@@ -113,8 +124,7 @@ Wendetangente bei einer Strecke ohne Verzugszeit.
   einen RK4-Schritt. Ein Verfahren mit fester Schrittweite kann eine Sprungstelle
   nicht exakt treffen; der Fehler ist genau h/6 gross, tritt einmalig an der
   Flanke auf und halbiert sich mit der Schrittweite. Ein Test prueft genau das.
-- Keine Stellgroessenbegrenzung, kein Anti-Windup, keine Stoergroessenaufschaltung,
-  kein Bode-Diagramm. Bewusst nicht in v1.
+- Keine Stoergroessenaufschaltung, kein Bode-Diagramm. Bewusst nicht in v1.
 - Liegen die Zeitkonstanten extrem weit auseinander, greift die Grenze von
   300 000 Rechenschritten. Die Oberflaeche sagt das dann.
 

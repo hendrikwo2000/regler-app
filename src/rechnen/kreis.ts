@@ -4,7 +4,24 @@
 import { erzeugeRk4Puffer, rk4Schritt } from './solver'
 import { REGLER_ZUSTAENDE, filterzeit, hatDAnteil, hatIAnteil, reglerAbleitung, stellgroesse } from './regler'
 import { Streckenkette } from './strecke'
-import type { ReglerParameter, Simulationsergebnis, Simulationsvorgabe, Streckenblock } from './typen'
+import type { Begrenzung, ReglerParameter, Simulationsergebnis, Simulationsvorgabe, Streckenblock } from './typen'
+
+/**
+ * Ob die Stellgroesse gerade so weit ausschlagen will, dass sie die
+ * Begrenzung in Richtung noch tieferer Saettigung verlassen wuerde - die
+ * Bedingung der Conditional Integration (Anti-Windup): nur dann friert der
+ * I-Anteil ein, sonst wuerde er normal weiterlaufen (auch im Grenzbereich).
+ */
+function friertIntegratorEin(uUnclamped: number, e: number, begrenzung: Begrenzung | undefined): boolean {
+  if (!begrenzung?.aktiv) return false
+  return (uUnclamped > begrenzung.uMax && e > 0) || (uUnclamped < begrenzung.uMin && e < 0)
+}
+
+/** Stellgroesse auf u_min/u_max begrenzen - ohne aktive Begrenzung unveraendert. */
+function begrenzeStellgroesse(u: number, begrenzung: Begrenzung | undefined): number {
+  if (!begrenzung?.aktiv) return u
+  return Math.min(begrenzung.uMax, Math.max(begrenzung.uMin, u))
+}
 
 /** Obergrenze der Rechenschritte je Lauf. Darueber wird die Schrittweite angehoben. */
 export const MAX_SCHRITTE = 300_000
@@ -99,6 +116,8 @@ interface RohErgebnis {
   itae: number
   /** Groesster Betrag der Stellgroesse der vollen Rechnung. */
   uMax: number
+  /** Saettigungsanteil der vollen Rechnung, siehe Simulationsergebnis.saettigungsAnteil. */
+  saettigungsAnteil: number
 }
 
 function integriere(
@@ -108,6 +127,7 @@ function integriere(
   geschlossen: boolean,
   schrittweite: number,
   schritte: number,
+  begrenzung: Begrenzung | undefined,
 ): RohErgebnis {
   const groesse = REGLER_ZUSTAENDE + kette.zustandsGroesse
   const x = new Float64Array(groesse)
@@ -125,12 +145,17 @@ function integriere(
   const ausgang = (zeitIndex: number, zustand: Float64Array): number =>
     kette.durchlauf(zeitIndex, zustand, REGLER_ZUSTAENDE, 0, null, 0)
 
+  // Begrenzung und Anti-Windup gelten an jeder RK4-Zwischenstufe, nicht nur
+  // an den aufgezeichneten Rasterpunkten - sonst saehe die Strecke zwischen
+  // zwei Schritten kurz eine Stellgroesse ausserhalb ihrer Grenzen.
   const ableitung = (zeitIndex: number, zustand: Float64Array, ziel: Float64Array): void => {
     const yAkt = ausgang(zeitIndex, zustand)
     const eAkt = sollwert - yAkt
-    const uAkt = geschlossen ? stellgroesse(regler, eAkt, zustand[0], zustand[1]) : sollwert
-    reglerAbleitung(regler, eAkt, zustand[1], ziel, 0)
-    kette.durchlauf(zeitIndex, zustand, REGLER_ZUSTAENDE, uAkt, ziel, REGLER_ZUSTAENDE)
+    const uUnclamped = geschlossen ? stellgroesse(regler, eAkt, zustand[0], zustand[1]) : sollwert
+    const integratorAktiv = !geschlossen || !friertIntegratorEin(uUnclamped, eAkt, begrenzung)
+    reglerAbleitung(regler, eAkt, zustand[1], ziel, 0, integratorAktiv)
+    const uAngewandt = geschlossen ? begrenzeStellgroesse(uUnclamped, begrenzung) : uUnclamped
+    kette.durchlauf(zeitIndex, zustand, REGLER_ZUSTAENDE, uAngewandt, ziel, REGLER_ZUSTAENDE)
   }
 
   let instabil = false
@@ -138,17 +163,21 @@ function integriere(
   let itae = 0
   let uMax = 0
   let vorigerItaeBeitrag = 0
+  let saettigteSchritte = 0
 
   for (let i = 0; i <= schritte; i++) {
     const yAkt = ausgang(i, x)
     const eAkt = sollwert - yAkt
-    const uAkt = geschlossen ? stellgroesse(regler, eAkt, x[0], x[1]) : sollwert
+    const uUnclamped = geschlossen ? stellgroesse(regler, eAkt, x[0], x[1]) : sollwert
+    const uAkt = geschlossen ? begrenzeStellgroesse(uUnclamped, begrenzung) : uUnclamped
     kette.zeichneAuf(i, x, REGLER_ZUSTAENDE, uAkt)
 
     t[i] = i * schrittweite
     y[i] = yAkt
     u[i] = uAkt
     e[i] = eAkt
+
+    if (uAkt !== uUnclamped) saettigteSchritte++
 
     const itaeBeitrag = t[i] * Math.abs(eAkt)
     if (i > 0) itae += 0.5 * (itaeBeitrag + vorigerItaeBeitrag) * schrittweite
@@ -171,6 +200,7 @@ function integriere(
     instabil,
     itae,
     uMax,
+    saettigungsAnteil: saettigteSchritte / (letzter + 1),
   }
 }
 
@@ -181,10 +211,11 @@ function laufe(
   geschlossen: boolean,
   schrittweite: number,
   dauer: number,
+  begrenzung: Begrenzung | undefined,
 ): RohErgebnis {
   const schritte = Math.min(MAX_SCHRITTE, Math.max(10, Math.round(dauer / schrittweite)))
   const kette = new Streckenkette(strecke, schrittweite)
-  return integriere(kette, regler, sollwert, geschlossen, schrittweite, schritte)
+  return integriere(kette, regler, sollwert, geschlossen, schrittweite, schritte, begrenzung)
 }
 
 /**
@@ -279,6 +310,7 @@ function duenneAus(roh: RohErgebnis, bis: number, yEnd: number): RohErgebnis {
       instabil: roh.instabil,
       itae: roh.itae,
       uMax: roh.uMax,
+      saettigungsAnteil: roh.saettigungsAnteil,
     }
   }
   const breite = Math.ceil(n / ZIELPUNKTE)
@@ -310,12 +342,21 @@ function duenneAus(roh: RohErgebnis, bis: number, yEnd: number): RohErgebnis {
     u[k] = roh.u[i]
     e[k] = roh.e[i]
   }
-  return { t, y, u, e, instabil: roh.instabil, itae: roh.itae, uMax: roh.uMax }
+  return {
+    t,
+    y,
+    u,
+    e,
+    instabil: roh.instabil,
+    itae: roh.itae,
+    uMax: roh.uMax,
+    saettigungsAnteil: roh.saettigungsAnteil,
+  }
 }
 
 export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
   const hinweise: string[] = []
-  const { strecke, regler, sollwert, geschlossen } = vorgabe
+  const { strecke, regler, sollwert, geschlossen, begrenzung } = vorgabe
 
   if (strecke.length === 0) {
     return {
@@ -331,6 +372,7 @@ export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
       instabil: false,
       itae: 0,
       uMax: 0,
+      saettigungsAnteil: 0,
       hinweise: ['Die Regelstrecke hat keinen Block - ohne Strecke gibt es nichts zu regeln.'],
     }
   }
@@ -345,7 +387,7 @@ export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
     vorgabe.dauer ??
     Math.min(dauerGrenze, Math.max(200 * schrittweite, dauerGrenze / (1 + Math.abs(regler.kp * streckenverstaerkung(strecke)))))
 
-  let roh = laufe(strecke, regler, sollwert, geschlossen, schrittweite, dauer)
+  let roh = laufe(strecke, regler, sollwert, geschlossen, schrittweite, dauer, begrenzung)
 
   if (vorgabe.dauer === undefined) {
     for (let versuch = 0; versuch < MAX_VERLAENGERUNGEN; versuch++) {
@@ -355,14 +397,14 @@ export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
       // naechste Lauf wuerde an derselben Stelle abgeschnitten.
       if (roh.t[roh.t.length - 1] < 0.95 * dauer) break
       dauer *= 2
-      roh = laufe(strecke, regler, sollwert, geschlossen, schrittweite, dauer)
+      roh = laufe(strecke, regler, sollwert, geschlossen, schrittweite, dauer, begrenzung)
     }
   }
 
   // Gegenprobe bei scheinbarer Instabilitaet: ein zu grosser Schritt kann
   // dieselbe weglaufende Kurve erzeugen wie ein wirklich instabiler Kreis.
   if (roh.instabil) {
-    const feiner = laufe(strecke, regler, sollwert, geschlossen, schrittweite / 5, dauer)
+    const feiner = laufe(strecke, regler, sollwert, geschlossen, schrittweite / 5, dauer, begrenzung)
     if (!feiner.instabil) {
       schrittweite = schrittweite / 5
       roh = feiner
@@ -408,6 +450,7 @@ export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
       instabil,
       itae: roh.itae,
       uMax: roh.uMax,
+      saettigungsAnteil: roh.saettigungsAnteil,
       hinweise,
     }
   }
@@ -428,6 +471,7 @@ export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
     instabil: false,
     itae: roh.itae,
     uMax: roh.uMax,
+    saettigungsAnteil: roh.saettigungsAnteil,
     hinweise,
   }
 }

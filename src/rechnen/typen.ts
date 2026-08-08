@@ -50,6 +50,13 @@ export interface TotzeitBlock {
 
 export type Streckenblock = PT1Block | PT2Block | TotzeitBlock
 
+export interface Begrenzung {
+  /** Stellgroessenbegrenzung aktiv - aus (Standard) heisst exakt das bisherige Verhalten. */
+  aktiv: boolean
+  uMin: number
+  uMax: number
+}
+
 export interface Simulationsvorgabe {
   strecke: Streckenblock[]
   regler: ReglerParameter
@@ -63,6 +70,8 @@ export interface Simulationsvorgabe {
   schrittweite?: number
   /** true = volle Aufloesung, kein Zuschneiden und kein Ausduennen */
   roh?: boolean
+  /** Stellgroessenbegrenzung mit Anti-Windup (Conditional Integration). Ohne Angabe: aus. */
+  begrenzung?: Begrenzung
 }
 
 export interface Simulationsergebnis {
@@ -99,6 +108,12 @@ export interface Simulationsergebnis {
   itae: number
   /** Groesster Betrag der Stellgroesse ueber die volle Rechnung. */
   uMax: number
+  /**
+   * Anteil der Simulationsdauer (0..1), in dem die Stellgroesse begrenzt war
+   * (u_unclamped != u_applied). 0, wenn die Begrenzung aus ist oder nie
+   * gegriffen hat.
+   */
+  saettigungsAnteil: number
   /** Meldungen, die in der Oberflaeche sichtbar werden sollen */
   hinweise: string[]
 }

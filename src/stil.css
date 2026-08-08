@@ -261,6 +261,45 @@ input[type='range'] {
   font-size: 0.78rem;
 }
 
+/* --- Stellgroessenbegrenzung --- */
+
+.begrenzung {
+  border-top: 1px dashed var(--rand);
+  margin-top: 12px;
+  padding-top: 10px;
+}
+
+.begrenzung-kopf {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.88rem;
+}
+
+.begrenzung-felder {
+  display: flex;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.begrenzung-felder label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.82rem;
+  color: var(--leise);
+}
+
+.begrenzung-zahl {
+  width: 88px;
+}
+
+.begrenzung-hinweis {
+  color: var(--warnung);
+  font-size: 0.78rem;
+  margin: 6px 0 0;
+}
+
 /* --- Streckenbloecke --- */
 
 .block {

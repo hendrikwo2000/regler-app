@@ -59,14 +59,21 @@ export function stellgroesse(
   return u
 }
 
-/** Ableitungen der beiden Reglerzustaende. */
+/**
+ * Ableitungen der beiden Reglerzustaende.
+ *
+ * @param integratorAktiv false friert den Integrator ein (Anti-Windup durch
+ *   Conditional Integration, siehe kreis.ts) - der Filter des D-Anteils ist
+ *   davon nicht betroffen, nur der I-Anteil kann aufwinden.
+ */
 export function reglerAbleitung(
   r: ReglerParameter,
   e: number,
   xFilter: number,
   ziel: Float64Array,
   offset: number,
+  integratorAktiv = true,
 ): void {
-  ziel[offset] = hatIAnteil(r) ? e : 0
+  ziel[offset] = hatIAnteil(r) && integratorAktiv ? e : 0
   ziel[offset + 1] = hatDAnteil(r) ? (e - xFilter) / filterzeit(r) : 0
 }

@@ -1,14 +1,44 @@
 // Reglertyp und Reglerparameter.
 
+import { useEffect, useState } from 'react'
 import Schieber from './Schieber'
 import { zeigtTn, zeigtTvN } from '../rechnen/regler'
-import type { ReglerParameter, Reglertyp } from '../rechnen/typen'
+import type { Begrenzung, ReglerParameter, Reglertyp } from '../rechnen/typen'
 
 interface Props {
   regler: ReglerParameter
   onRegler: (regler: ReglerParameter) => void
   sollwert: number
   onSollwert: (wert: number) => void
+  begrenzung: Begrenzung
+  onBegrenzung: (begrenzung: Begrenzung) => void
+}
+
+/** Reines Zahlenfeld (kein Schieber) mit deutscher Kommaeingabe, wie im Aufgabentext gefordert. */
+function Zahlenfeld({ wert, onWert }: { wert: number; onWert: (wert: number) => void }) {
+  const [text, setText] = useState(String(wert))
+
+  useEffect(() => {
+    const eigen = Number(text.replace(',', '.'))
+    if (!Number.isFinite(eigen) || Math.abs(eigen - wert) > 1e-9) {
+      setText(wert.toLocaleString('de-DE', { maximumFractionDigits: 4, useGrouping: false }))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wert])
+
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      className="begrenzung-zahl"
+      value={text}
+      onChange={(ereignis) => {
+        setText(ereignis.target.value)
+        const v = Number(ereignis.target.value.replace(',', '.'))
+        if (Number.isFinite(v)) onWert(v)
+      }}
+    />
+  )
 }
 
 const TYPEN: { typ: Reglertyp; erklaerung: string }[] = [
@@ -35,7 +65,14 @@ const FORMEL: Record<Reglertyp, string> = {
   PID: 'u(t) = Kp·e(t) + (Kp/Tn)·∫e(t)dt + Kp·Tv·de(t)/dt',
 }
 
-export default function Reglerfeld({ regler, onRegler, sollwert, onSollwert }: Props) {
+export default function Reglerfeld({
+  regler,
+  onRegler,
+  sollwert,
+  onSollwert,
+  begrenzung,
+  onBegrenzung,
+}: Props) {
   const aktuell = TYPEN.find((t) => t.typ === regler.typ)
   const mitTn = zeigtTn(regler.typ)
   const mitTvN = zeigtTvN(regler.typ)
@@ -112,6 +149,34 @@ export default function Reglerfeld({ regler, onRegler, sollwert, onSollwert }: P
         schritt={0.1}
         onWert={onSollwert}
       />
+
+      <div className="begrenzung">
+        <label className="begrenzung-kopf">
+          <input
+            type="checkbox"
+            checked={begrenzung.aktiv}
+            onChange={() => onBegrenzung({ ...begrenzung, aktiv: !begrenzung.aktiv })}
+          />
+          Stellgroessenbegrenzung aktivieren
+        </label>
+        {begrenzung.aktiv && (
+          <>
+            <div className="begrenzung-felder">
+              <label>
+                u_min
+                <Zahlenfeld wert={begrenzung.uMin} onWert={(uMin) => onBegrenzung({ ...begrenzung, uMin })} />
+              </label>
+              <label>
+                u_max
+                <Zahlenfeld wert={begrenzung.uMax} onWert={(uMax) => onBegrenzung({ ...begrenzung, uMax })} />
+              </label>
+            </div>
+            {begrenzung.uMin >= begrenzung.uMax && (
+              <p className="begrenzung-hinweis">u_min sollte kleiner als u_max sein.</p>
+            )}
+          </>
+        )}
+      </div>
     </div>
   )
 }
