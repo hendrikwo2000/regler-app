@@ -371,8 +371,9 @@ export function berechneVorschlag(
       erfolg: false,
       grund:
         'Automatische Einstellregeln sind nur fuer P-, PI- und PID-Regler hinterlegt - Ziegler-Nichols ' +
-        'und Chien-Hrones-Reswick kennen keine eigenen Faktoren fuer I-, D- oder PD-Regler. Kp, Tn, Tv ' +
-        'und N fuer diesen Reglertyp bitte per Schieber von Hand einstellen.',
+        'und Chien-Hrones-Reswick kennen keine eigenen Faktoren fuer I-, D- oder PD-Regler, und fuer ' +
+        'den Schrittregler schon gar nicht: der hat keine Verstaerkung, sondern Schrittweiten. Werte ' +
+        'fuer diesen Reglertyp bitte von Hand einstellen.',
     }
   }
 

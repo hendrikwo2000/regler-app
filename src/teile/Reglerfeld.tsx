@@ -28,6 +28,13 @@ const TYPEN: { typ: Reglertyp; erklaerung: string }[] = [
   { typ: 'PI', erklaerung: 'I-Anteil raeumt die bleibende Regelabweichung weg' },
   { typ: 'PD', erklaerung: 'D-Anteil reagiert auf die Aenderung, bleibende Regelabweichung bleibt bestehen' },
   { typ: 'PID', erklaerung: 'zusaetzlicher D-Anteil reagiert auf die Aenderung' },
+  {
+    typ: 'Schritt',
+    erklaerung:
+      'abtastender Schrittregler mit Totband: kein P-, I- oder D-Anteil, sondern eine feste ' +
+      'Stellgeschwindigkeit je Takt. So arbeiten viele einfache Mikrocontroller-Regelungen. ' +
+      'Takt, Totband und Schrittweiten stehen unter "Digitaler Regler".',
+  },
 ]
 
 const FORMEL: Record<Reglertyp, string> = {
@@ -37,6 +44,7 @@ const FORMEL: Record<Reglertyp, string> = {
   PI: 'u(t) = Kp·e(t) + (Kp/Tn)·∫e(t)dt',
   PD: 'u(t) = Kp·e(t) + Kp·Tv·de(t)/dt',
   PID: 'u(t) = Kp·e(t) + (Kp/Tn)·∫e(t)dt + Kp·Tv·de(t)/dt',
+  Schritt: 'u(k+1) = u(k) + Schritt · sign(e),  solange |e| > Totband',
 }
 
 export default function Reglerfeld({
@@ -50,6 +58,7 @@ export default function Reglerfeld({
   const aktuell = TYPEN.find((t) => t.typ === regler.typ)
   const mitTn = zeigtTn(regler.typ)
   const mitTvN = zeigtTvN(regler.typ)
+  const mitSchritt = regler.typ === 'Schritt'
 
   return (
     <div className="reglerfeld">
@@ -58,7 +67,13 @@ export default function Reglerfeld({
           <button
             key={typ}
             type="button"
-            className={regler.typ === typ ? 'aktiv' : ''}
+            className={[
+              regler.typ === typ ? 'aktiv' : '',
+              typ === 'Schritt' ? 'typ-schritt' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            aria-pressed={regler.typ === typ}
             onClick={() => onRegler({ ...regler, typ })}
           >
             {typ}
@@ -76,6 +91,8 @@ export default function Reglerfeld({
         min={0.01}
         max={100}
         logarithmisch
+        aus={mitSchritt}
+        hinweis={mitSchritt ? 'ohne Wirkung: der Schrittregler hat keinen P-Anteil' : undefined}
         onWert={(kp) => onRegler({ ...regler, kp: Math.max(0, kp) })}
       />
       <Schieber

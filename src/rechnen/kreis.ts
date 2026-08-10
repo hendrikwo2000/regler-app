@@ -2,11 +2,21 @@
 // Ergebnis fuer die Anzeige zuschneiden.
 
 import { erzeugeRk4Puffer, rk4Schritt } from './solver'
-import { REGLER_ZUSTAENDE, filterzeit, hatDAnteil, hatIAnteil, reglerAbleitung, stellgroesse } from './regler'
+import {
+  REGLER_ZUSTAENDE,
+  filterzeit,
+  hatDAnteil,
+  hatIAnteil,
+  istSchrittregler,
+  reglerAbleitung,
+  stellgroesse,
+} from './regler'
+import { naechsteStellgroesse } from './abtastregler'
 import { Streckenkette } from './strecke'
 import type {
   Begrenzung,
   ReglerParameter,
+  Schrittreglervorgabe,
   Simulationsergebnis,
   Simulationsvorgabe,
   Stoergroesse,
@@ -86,14 +96,32 @@ export function waehleSchrittweite(
   strecke: Streckenblock[],
   regler: ReglerParameter,
   geschlossen: boolean,
+  schrittregler?: Schrittreglervorgabe,
 ): number {
   const werte = zeitkonstanten(strecke, regler, geschlossen)
-  if (werte.length === 0) return 0.001
-  const kleinste = Math.min(...werte)
-  const groesste = Math.max(...werte)
-  const ks = Math.abs(streckenverstaerkung(strecke))
-  const faktor = geschlossen ? 1 + Math.abs(regler.kp) * ks : 1
-  return Math.min(kleinste, groesste / faktor) / 50
+  let h: number
+  if (werte.length === 0) {
+    h = 0.001
+  } else {
+    const kleinste = Math.min(...werte)
+    const groesste = Math.max(...werte)
+    const ks = Math.abs(streckenverstaerkung(strecke))
+    // Der Schrittregler hat keine Verstaerkung im Sinne von Kp - seine
+    // Stellgeschwindigkeit steckt in den Schrittweiten. Kp wuerde die
+    // Schrittweite hier ohne Grund verkleinern.
+    const faktor = geschlossen && !istSchrittregler(regler) ? 1 + Math.abs(regler.kp) * ks : 1
+    h = Math.min(kleinste, groesste / faktor) / 50
+  }
+
+  // Der Regeltakt muss ein ganzzahliges Vielfaches der Rechenschrittweite
+  // sein, sonst faellt ein Taktpunkt zwischen zwei Stuetzstellen und das
+  // Halteglied schaltet zum falschen Zeitpunkt. Mindestens zehn Rechen-
+  // schritte je Takt, damit die Strecke dazwischen sauber aufgeloest ist.
+  if (geschlossen && istSchrittregler(regler) && schrittregler && schrittregler.takt > 0) {
+    const jeTakt = Math.max(10, Math.ceil(schrittregler.takt / h))
+    h = schrittregler.takt / jeTakt
+  }
+  return h
 }
 
 /**
@@ -120,10 +148,26 @@ export function waehleDauer(
   regler: ReglerParameter,
   geschlossen: boolean,
   stoerung?: Stoergroesse,
+  schrittregler?: Schrittreglervorgabe,
+  sollwert = 1,
 ): number {
   const summe = strecke.reduce((s, b) => s + charakteristischeZeit(b), 0)
   let dauer = 10 * summe
   if (geschlossen && hatIAnteil(regler)) dauer += 5 * regler.tn
+
+  // Der Schrittregler kann viel traeger sein als die Strecke: seine Dauer
+  // steckt nicht in Zeitkonstanten, sondern im Stellweg geteilt durch die
+  // Stellgeschwindigkeit. Bei der Lueftersteuerung sind das ueber eine
+  // Sekunde, waehrend die Strecke in 10 ms steht - ohne diesen Teil wuerde
+  // die Kurve mitten im Hochlauf abgeschnitten.
+  if (geschlossen && istSchrittregler(regler) && schrittregler && schrittregler.takt > 0) {
+    const ks = Math.abs(streckenverstaerkung(strecke))
+    const stellweg = ks > 1e-12 ? Math.abs(sollwert - schrittregler.startwert * ks) / ks : 0
+    const langsamste = Math.max(1e-9, schrittregler.schritt1)
+    // Mit der langsamsten Stufe gerechnet - eine Obergrenze, die immer reicht.
+    dauer = Math.max(dauer, (stellweg / langsamste) * schrittregler.takt + 10 * summe)
+  }
+
   dauer = Math.max(dauer, 0.05)
   if (geschlossen && stoerung && stoerung.dz !== 0 && stoerung.tz > 0) {
     dauer = Math.max(dauer, stoerung.tz + dauer)
@@ -154,10 +198,21 @@ function integriere(
   schritte: number,
   begrenzung: Begrenzung | undefined,
   stoerung: Stoergroesse | undefined,
+  schrittregler: Schrittreglervorgabe | undefined,
 ): RohErgebnis {
   const groesse = REGLER_ZUSTAENDE + kette.zustandsGroesse
   const x = new Float64Array(groesse)
   const puffer = erzeugeRk4Puffer(groesse)
+
+  // Abtastender Betrieb: die Stellgroesse wird nur an den Taktpunkten neu
+  // bestimmt und dazwischen gehalten (Halteglied). Die Strecke sieht damit
+  // waehrend eines ganzen RK4-Schritts denselben Wert - auch an den
+  // Zwischenstufen, sonst waere es kein Halteglied.
+  const abtastend = geschlossen && istSchrittregler(regler) && !!schrittregler
+  const schritteJeTakt = abtastend
+    ? Math.max(1, Math.round(schrittregler!.takt / schrittweite))
+    : 0
+  let uGehalten = abtastend ? begrenzeStellgroesse(schrittregler!.startwert, begrenzung) : 0
 
   const t = new Float64Array(schritte + 1)
   const y = new Float64Array(schritte + 1)
@@ -179,7 +234,13 @@ function integriere(
   const ableitung = (zeitIndex: number, zustand: Float64Array, ziel: Float64Array): void => {
     const yAkt = ausgang(zeitIndex, zustand)
     const eAkt = sollwert - yAkt
-    const uUnclamped = geschlossen ? stellgroesse(regler, eAkt, zustand[0], zustand[1]) : sollwert
+    // Beim Schrittregler steht die Stellgroesse fest: sie stammt aus dem
+    // letzten Taktpunkt und ist bis zum naechsten unveraenderlich.
+    const uUnclamped = abtastend
+      ? uGehalten
+      : geschlossen
+        ? stellgroesse(regler, eAkt, zustand[0], zustand[1])
+        : sollwert
     const integratorAktiv = !geschlossen || !friertIntegratorEin(uUnclamped, eAkt, begrenzung)
     reglerAbleitung(regler, eAkt, zustand[1], ziel, 0, integratorAktiv)
     const uAngewandt = geschlossen ? begrenzeStellgroesse(uUnclamped, begrenzung) : uUnclamped
@@ -197,7 +258,23 @@ function integriere(
   for (let i = 0; i <= schritte; i++) {
     const yAkt = ausgang(i, x)
     const eAkt = sollwert - yAkt
-    const uUnclamped = geschlossen ? stellgroesse(regler, eAkt, x[0], x[1]) : sollwert
+
+    // Taktpunkt des abtastenden Reglers: hier - und nur hier - wird der
+    // Stellwert fortgeschrieben. Die Begrenzung greift sofort mit, damit der
+    // Stellwert selbst nicht ueber die Grenzen hinauswaechst; weil er der
+    // einzige Speicher des Reglers ist, kann so nichts aufwinden.
+    if (abtastend && i % schritteJeTakt === 0) {
+      uGehalten = begrenzeStellgroesse(
+        naechsteStellgroesse(uGehalten, eAkt, schrittregler!),
+        begrenzung,
+      )
+    }
+
+    const uUnclamped = abtastend
+      ? uGehalten
+      : geschlossen
+        ? stellgroesse(regler, eAkt, x[0], x[1])
+        : sollwert
     const uAkt = geschlossen ? begrenzeStellgroesse(uUnclamped, begrenzung) : uUnclamped
     const streckeneingang = geschlossen ? uAkt + stoerwert(i, schrittweite, stoerung) : uAkt
     kette.zeichneAuf(i, x, REGLER_ZUSTAENDE, streckeneingang)
@@ -243,10 +320,21 @@ function laufe(
   dauer: number,
   begrenzung: Begrenzung | undefined,
   stoerung: Stoergroesse | undefined,
+  schrittregler: Schrittreglervorgabe | undefined,
 ): RohErgebnis {
   const schritte = Math.min(MAX_SCHRITTE, Math.max(10, Math.round(dauer / schrittweite)))
   const kette = new Streckenkette(strecke, schrittweite)
-  return integriere(kette, regler, sollwert, geschlossen, schrittweite, schritte, begrenzung, stoerung)
+  return integriere(
+    kette,
+    regler,
+    sollwert,
+    geschlossen,
+    schrittweite,
+    schritte,
+    begrenzung,
+    stoerung,
+    schrittregler,
+  )
 }
 
 /**
@@ -387,7 +475,7 @@ function duenneAus(roh: RohErgebnis, bis: number, yEnd: number): RohErgebnis {
 
 export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
   const hinweise: string[] = []
-  const { strecke, regler, sollwert, geschlossen, begrenzung, stoerung } = vorgabe
+  const { strecke, regler, sollwert, geschlossen, begrenzung, stoerung, schrittregler } = vorgabe
 
   if (strecke.length === 0) {
     return {
@@ -408,8 +496,8 @@ export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
     }
   }
 
-  let schrittweite = vorgabe.schrittweite ?? waehleSchrittweite(strecke, regler, geschlossen)
-  const dauerGrenze = waehleDauer(strecke, regler, geschlossen, stoerung)
+  let schrittweite = vorgabe.schrittweite ?? waehleSchrittweite(strecke, regler, geschlossen, schrittregler)
+  const dauerGrenze = waehleDauer(strecke, regler, geschlossen, stoerung, schrittregler, sollwert)
 
   // Erst kurz rechnen, dann verlaengern, solange die Kurve noch laeuft. So
   // bleibt eine schnelle Regelung billig und eine traege bekommt trotzdem
@@ -427,7 +515,7 @@ export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
     dauer = Math.max(dauer, dauerGrenze)
   }
 
-  let roh = laufe(strecke, regler, sollwert, geschlossen, schrittweite, dauer, begrenzung, stoerung)
+  let roh = laufe(strecke, regler, sollwert, geschlossen, schrittweite, dauer, begrenzung, stoerung, schrittregler)
 
   if (vorgabe.dauer === undefined) {
     for (let versuch = 0; versuch < MAX_VERLAENGERUNGEN; versuch++) {
@@ -437,14 +525,14 @@ export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
       // naechste Lauf wuerde an derselben Stelle abgeschnitten.
       if (roh.t[roh.t.length - 1] < 0.95 * dauer) break
       dauer *= 2
-      roh = laufe(strecke, regler, sollwert, geschlossen, schrittweite, dauer, begrenzung, stoerung)
+      roh = laufe(strecke, regler, sollwert, geschlossen, schrittweite, dauer, begrenzung, stoerung, schrittregler)
     }
   }
 
   // Gegenprobe bei scheinbarer Instabilitaet: ein zu grosser Schritt kann
   // dieselbe weglaufende Kurve erzeugen wie ein wirklich instabiler Kreis.
   if (roh.instabil) {
-    const feiner = laufe(strecke, regler, sollwert, geschlossen, schrittweite / 5, dauer, begrenzung, stoerung)
+    const feiner = laufe(strecke, regler, sollwert, geschlossen, schrittweite / 5, dauer, begrenzung, stoerung, schrittregler)
     if (!feiner.instabil) {
       schrittweite = schrittweite / 5
       roh = feiner

@@ -661,3 +661,14 @@ footer {
   margin: 0;
   font-size: 0.95rem;
 }
+
+/* --- Schrittregler: eigene Zeile, weil er keine PID-Variante ist -------- */
+
+.typwahl button.typ-schritt {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+}
+
+.digitalfeld .fussnote {
+  margin: 12px 0 4px;
+}

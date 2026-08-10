@@ -95,6 +95,14 @@ ist die Kennwerte-Tafel unsicher bzw. ausgeblendet.
 - **Stoergroessensprung** (Felder Δz/tz unten in der Regelstrecke-Spalte): Δz = 0
   heisst deaktiviert. tz muss innerhalb der Simulationsdauer liegen - sonst
   warnt die Oberflaeche, dass die Stoerung nie eintritt.
+- **Abtastender Schrittregler** (Reglertyp "Schritt", Panel "Digitaler
+  Regler"): kein P-, I- oder D-Anteil, sondern eine feste Stellgeschwindigkeit
+  je Takt, dazu ein Totband. So arbeiten viele einfache
+  Mikrocontroller-Regelungen. Zwischen zwei Takten bleibt die Stellgroesse
+  unveraendert (Halteglied) - im Diagramm als Treppe zu sehen, wenn man
+  "Stellgroesse u(t)" einschaltet. Der Knopf "Werte der ESP32-Lueftersteuerung
+  uebernehmen" setzt Strecke, Stellbereich und alle Schrittwerte in einem Zug,
+  siehe *Beispiel: eine echte Mikrocontroller-Regelung*.
 - **Kurvenvergleich**: "+ Snapshot hinzufuegen" friert die aktuelle Kurve samt
   Reglerparametern ein (bis zu vier gleichzeitig, farbig unterscheidbar im
   Diagramm und in der Vergleichstabelle). Praktisch, um z. B. zwei
@@ -125,6 +133,39 @@ ist die Kennwerte-Tafel unsicher bzw. ausgeblendet.
    danach wieder auf w zurueck - gut zu sehen im Vergleich mit den
    eingefrorenen (von der Stoerung nicht betroffenen) Snapshots.
 
+### Beispiel: eine echte Mikrocontroller-Regelung
+
+Der Knopf "Werte der ESP32-Lueftersteuerung uebernehmen" im Panel *Digitaler
+Regler* laedt die Spannungsregelung aus `Komplett_Luefter_Test.ino`
+(`updateVoltReg()`): ein LM2596-Step-Down, dessen Ausgangsspannung ueber eine
+Feedback-PWM verstellt und mit einem INA228 zurueckgemessen wird.
+
+| Groesse | Wert | Herkunft |
+|---|---|---|
+| Strecke | PT1 (K = 0,096; T = 10 ms) → PT1 (K = 1; T = 1 ms) | RC-Glied vor dem Feedback-Pin (~16 Hz), dahinter die schnelle LM2596-Eigenregelung |
+| Stellbereich | 0 bis 255 | `writePwmvDuty()` klemmt den PWM-Tastgrad |
+| Regeltakt | 60 ms | `VOLT_CTRL_INTERVAL_MS` |
+| Totband | ±0,25 V | `VOLT_DEADBAND` |
+| Schrittweiten | 1 / 2 / 6 Digit bei 1 V und 3 V | die drei Stufen in `updateVoltReg()` |
+
+Was man daran sieht:
+
+1. Die Stellgroesse steigt als **Treppe**, nicht als Kurve - jeder Absatz ist
+   ein Regeltakt.
+2. Die drei Geschwindigkeitsstufen sind als **Knicke** erkennbar: erst 6 Digit
+   je Takt, dann 2, dann 1.
+3. Am Ende bleiben rund 0,2 V Abweichung stehen. Das ist **kein Fehler,
+   sondern das Totband** - der Klartext-Satz unter dem Diagramm sagt das auch
+   so, statt einen fehlenden I-Anteil dafuer verantwortlich zu machen.
+4. Verkleinert man das Totband unter die halbe Schrittweite (hier unter rund
+   0,048 V), findet der Regler keinen Stellwert mehr, der im Band liegt - er
+   **pendelt**. Bei 0,25 V liegt Faktor 5 Reserve dazwischen, deshalb steht
+   die echte Hardware ruhig.
+
+Die Streckenverstaerkung von 0,096 V je Digit ist geschaetzt (1,5 bis 26 V
+ueber 255 Digit). Sobald die Kennlinie gemessen ist, gehoert der Wert in
+`src/teile/beispiele.ts` ersetzt - es ist die einzige Stelle.
+
 ## Loslegen
 
 ```bash
@@ -148,6 +189,7 @@ src/rechnen/     der fachliche Kern, ohne React - hier steckt die Physik
   solver.ts        Runge-Kutta 4. Ordnung, feste Schrittweite
   strecke.ts       PT1/PT2 im Zustandsraum, Totzeit als Ringpuffer
   regler.ts        P/I/D-Anteile einzeln zuschaltbar, D-Anteil als DT1
+  abtastregler.ts  Schrittregler mit Totband, arbeitet nur zu Taktzeitpunkten
   kreis.ts         Schrittweite, Simulationsdauer, Zuschnitt, Stabilitaet
   kennwerte.ts     ue, An-/Ausregel-/Anstiegszeit, bleibende Regelabweichung, ITAE
   beurteilung.ts   der Klartext-Satz unter dem Diagramm, reine Funktion
@@ -190,6 +232,15 @@ ausgeduennten Kurve.
 
 **Das Toleranzband bezieht sich auf den Beharrungswert** y(unendlich),
 umschaltbar zwischen ±1 %, ±2 % und ±5 %.
+
+**Die Abtastung haengt am Reglertyp "Schritt"** und ist nicht frei mit P/I/D
+kombinierbar. Ein abtastender PI-Regler braucht einen *diskreten* Integrator
+(`I += e*Ts` je Takt); der vorhandene I-Anteil ist dagegen ein
+kontinuierlicher RK4-Zustand. Beides zu mischen - Stellwert gehalten, aber
+Integrator laeuft weiter - waere ein Modell, das keiner realen Regelung
+entspricht. Die Rechenschrittweite wird beim Schrittregler so gewaehlt, dass
+der Takt ein ganzzahliges Vielfaches davon ist (mindestens zehn Schritte je
+Takt), sonst faellt ein Taktpunkt zwischen zwei Stuetzstellen.
 
 **Reglertypen P, I, D, PI, PD, PID** schalten P-, I- und D-Anteil einzeln zu -
 ein reiner D-Regler etwa hat keinen P-Anteil und keinen I-Anteil, siehe

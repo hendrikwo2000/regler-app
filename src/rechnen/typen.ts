@@ -1,7 +1,13 @@
 // Datentypen des Rechenkerns. Bewusst frei von React, damit der fachliche
 // Teil ohne Oberflaeche getestet werden kann.
 
-export type Reglertyp = 'P' | 'I' | 'D' | 'PI' | 'PD' | 'PID'
+/**
+ * 'Schritt' ist der abtastende Schrittregler mit Totband - kein P-, I- oder
+ * D-Anteil, sondern eine feste Stellgeschwindigkeit je Takt. Siehe
+ * abtastregler.ts; nachgebildet ist damit updateVoltReg() aus Hendriks
+ * ESP32-Lueftersteuerung.
+ */
+export type Reglertyp = 'P' | 'I' | 'D' | 'PI' | 'PD' | 'PID' | 'Schritt'
 
 export interface ReglerParameter {
   typ: Reglertyp
@@ -64,6 +70,32 @@ export interface Stoergroesse {
   tz: number
 }
 
+/**
+ * Vorgabe des abtastenden Schrittreglers. Wirkt nur bei Reglertyp 'Schritt'.
+ *
+ * Die Abtastung ist bewusst an diesen Reglertyp gebunden und nicht frei mit
+ * P/I/D kombinierbar: ein abtastender PI-Regler braucht einen DISKRETEN
+ * Integrator (I += e*Ts je Takt). Der vorhandene I-Anteil ist dagegen ein
+ * kontinuierlicher RK4-Zustand. Beides zu mischen - Stellwert gehalten, aber
+ * Integrator laeuft weiter - waere ein Modell, das keiner realen Regelung
+ * entspricht.
+ */
+export interface Schrittreglervorgabe {
+  /** Regeltakt in Sekunden (im ESP32-Code: VOLT_CTRL_INTERVAL_MS = 60 ms) */
+  takt: number
+  /** Fehlerbetrag, innerhalb dessen der Regler nichts tut */
+  totband: number
+  /** oberhalb dieses Fehlerbetrags gilt schritt2 */
+  schwelle1: number
+  /** oberhalb dieses Fehlerbetrags gilt schritt3 */
+  schwelle2: number
+  schritt1: number
+  schritt2: number
+  schritt3: number
+  /** Stellwert bei t = 0 */
+  startwert: number
+}
+
 export interface Simulationsvorgabe {
   strecke: Streckenblock[]
   regler: ReglerParameter
@@ -81,6 +113,8 @@ export interface Simulationsvorgabe {
   begrenzung?: Begrenzung
   /** Stoergroessensprung am Streckeneingang. Ohne Angabe oder dz = 0: aus. */
   stoerung?: Stoergroesse
+  /** Parameter des abtastenden Schrittreglers. Nur bei Reglertyp 'Schritt' wirksam. */
+  schrittregler?: Schrittreglervorgabe
 }
 
 export interface Simulationsergebnis {

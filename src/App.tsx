@@ -3,6 +3,7 @@ import Abschnitt from './teile/Abschnitt'
 import Begrenzungsfeld from './teile/Begrenzungsfeld'
 import Beispielwahl from './teile/Beispielwahl'
 import Diagramm from './teile/Diagramm'
+import Digitalfeld from './teile/Digitalfeld'
 import type { Anzeigeschalter } from './teile/Diagramm'
 import Kennwerttafel from './teile/Kennwerttafel'
 import Kurvenvergleich from './teile/Kurvenvergleich'
@@ -11,14 +12,21 @@ import Stoerungsfeld from './teile/Stoerungsfeld'
 import Streckenliste from './teile/Streckenliste'
 import Vorschlagsfeld from './teile/Vorschlagsfeld'
 import { useAbschnitte } from './teile/abschnitte'
-import { bloeckeVon } from './teile/beispiele'
+import { LUEFTERSTEUERUNG, bloeckeVon } from './teile/beispiele'
 import type { Beispiel } from './teile/beispiele'
 import { berechneKennwerte } from './rechnen/kennwerte'
 import { beurteile } from './rechnen/beurteilung'
+import { LUEFTER_SCHRITT } from './rechnen/abtastregler'
 import { simuliere, waehleDauer } from './rechnen/kreis'
 import { zeigtTvN } from './rechnen/regler'
 import type { Wendetangente } from './rechnen/einstellregeln'
-import type { Begrenzung, ReglerParameter, Stoergroesse, Streckenblock } from './rechnen/typen'
+import type {
+  Begrenzung,
+  ReglerParameter,
+  Schrittreglervorgabe,
+  Stoergroesse,
+  Streckenblock,
+} from './rechnen/typen'
 import { exportiereCsv, exportierePng, exportiereSvg } from './export'
 import { knapp } from './teile/formate'
 import { MAX_SNAPSHOTS } from './teile/snapshot'
@@ -34,6 +42,13 @@ const START_STRECKE: Streckenblock[] = [
 
 const START_REGLER: ReglerParameter = { typ: 'PI', kp: 1, tn: 3, tv: 0.5, n: 10 }
 
+/** Voreinstellung des Schrittreglers: die Werte aus dem ESP32-Code. */
+const START_SCHRITTREGLER: Schrittreglervorgabe = {
+  ...LUEFTER_SCHRITT,
+  takt: 0.06,
+  startwert: 0,
+}
+
 export default function App() {
   const [strecke, setStrecke] = useState<Streckenblock[]>(START_STRECKE)
   const [regler, setRegler] = useState<ReglerParameter>(START_REGLER)
@@ -44,6 +59,7 @@ export default function App() {
     dz: 0,
     tz: waehleDauer(START_STRECKE, START_REGLER, true) / 2,
   }))
+  const [schrittregler, setSchrittregler] = useState<Schrittreglervorgabe>(START_SCHRITTREGLER)
   const [tangente, setTangente] = useState<Wendetangente | null>(null)
   const [snapshots, setSnapshots] = useState<Snapshot[]>([])
   const [dauerText, setDauerText] = useState('')
@@ -92,8 +108,18 @@ export default function App() {
   })()
 
   const ergebnis = useMemo(
-    () => simuliere({ strecke, regler, sollwert, geschlossen: true, dauer: manuelleDauer, begrenzung, stoerung }),
-    [strecke, regler, sollwert, manuelleDauer, begrenzung, stoerung],
+    () =>
+      simuliere({
+        strecke,
+        regler,
+        sollwert,
+        geschlossen: true,
+        dauer: manuelleDauer,
+        begrenzung,
+        stoerung,
+        schrittregler,
+      }),
+    [strecke, regler, sollwert, manuelleDauer, begrenzung, stoerung, schrittregler],
   )
 
   const offeneAntwort = useMemo(
@@ -120,8 +146,14 @@ export default function App() {
   )
 
   const urteil = useMemo(
-    () => beurteile(kennwerte, ergebnis, begrenzung),
-    [kennwerte, ergebnis, begrenzung],
+    () =>
+      beurteile(
+        kennwerte,
+        ergebnis,
+        begrenzung,
+        regler.typ === 'Schritt' ? schrittregler : undefined,
+      ),
+    [kennwerte, ergebnis, begrenzung, regler.typ, schrittregler],
   )
 
   // Tu und Tg sind Zeiten und damit sprunghoehenunabhaengig; die Hoehen der
@@ -175,6 +207,24 @@ export default function App() {
     setStoerung({ dz: 0, tz: waehleDauer(neueStrecke, beispiel.regler, true) / 2 })
     setSnapshots([])
     setDauerText('')
+  }
+
+  /**
+   * Hendriks ESP32-Lueftersteuerung in einem Zug: Strecke, Regler, Sollwert,
+   * Stellbereich und Schrittwerte. Ohne das muessten acht Zahlen von Hand
+   * eingetragen werden, bevor man ueberhaupt etwas sieht.
+   */
+  const ladeLueftersteuerung = () => {
+    const neueStrecke = LUEFTERSTEUERUNG.strecke()
+    setStrecke(neueStrecke)
+    setRegler({ ...regler, typ: 'Schritt' })
+    setSollwert(LUEFTERSTEUERUNG.sollwert)
+    setBegrenzung({ ...LUEFTERSTEUERUNG.begrenzung })
+    setSchrittregler(START_SCHRITTREGLER)
+    setStoerung({ dz: 0, tz: 3 })
+    setSnapshots([])
+    setDauerText('')
+    oeffneAbschnitt('begrenzung')
   }
 
   const [exportFehler, setExportFehler] = useState<string | null>(null)
@@ -256,6 +306,20 @@ export default function App() {
             onSchalten={() => schalteAbschnitt('begrenzung')}
           >
             <Begrenzungsfeld begrenzung={begrenzung} onBegrenzung={setBegrenzung} />
+          </Abschnitt>
+
+          <Abschnitt
+            titel="Digitaler Regler"
+            stand={regler.typ === 'Schritt' ? `Takt ${knapp(schrittregler.takt)} s` : 'stetig'}
+            offen={offen.digital}
+            onSchalten={() => schalteAbschnitt('digital')}
+          >
+            <Digitalfeld
+              schrittregler={schrittregler}
+              onSchrittregler={setSchrittregler}
+              aktiv={regler.typ === 'Schritt'}
+              onLueftersteuerung={ladeLueftersteuerung}
+            />
           </Abschnitt>
 
           <Abschnitt
@@ -381,7 +445,19 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => exportiereCsv(ergebnis, kennwerte, regler, strecke, begrenzung, stoerung, snapshots)}
+                  onClick={() =>
+                    exportiereCsv(
+                      ergebnis,
+                      kennwerte,
+                      regler,
+                      strecke,
+                      begrenzung,
+                      stoerung,
+                      snapshots,
+                      'sprungantwort.csv',
+                      regler.typ === 'Schritt' ? schrittregler : undefined,
+                    )
+                  }
                 >
                   Kennwerte und Daten als CSV
                 </button>

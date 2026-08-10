@@ -162,6 +162,29 @@ describe('Beurteilung', () => {
     expect(satz).toContain('54,3 %')
   })
 
+  it('nennt beim Schrittregler das Totband als Ursache, nicht den fehlenden I-Anteil', () => {
+    const satz = beurteile(
+      kennwerte({ yEnd: 4.8, bleibendeRegelabweichung: 0.2 }),
+      ergebnis({ sollwert: 5, endwert: 4.8 }),
+      undefined,
+      { totband: 0.25 },
+    )
+    expect(satz).toContain('Totband')
+    expect(satz).not.toContain('I-Anteil')
+  })
+
+  it('nennt das Totband nur, wenn die Abweichung auch hineinpasst', () => {
+    // Groesser als das Totband: dann liegt es nicht am Band, sondern der
+    // Regler kommt schlicht nicht weiter (z. B. Stellbereich am Ende).
+    const satz = beurteile(
+      kennwerte({ yEnd: 3, bleibendeRegelabweichung: 2 }),
+      ergebnis({ sollwert: 5, endwert: 3 }),
+      undefined,
+      { totband: 0.25 },
+    )
+    expect(satz).not.toContain('Totband')
+  })
+
   it('haengt bei einem negativen Sollwert keine falsche Richtung an', () => {
     const satz = beurteile(
       kennwerte({ yEnd: -1.5, bleibendeRegelabweichung: -0.5, ueberschwingen: 0 }),

@@ -9,7 +9,14 @@ import { zeigtTn, zeigtTvN } from './rechnen/regler'
 import { snapshotBezeichnung } from './teile/snapshot'
 import type { Snapshot } from './teile/snapshot'
 import type { Kennwerte } from './rechnen/kennwerte'
-import type { Begrenzung, ReglerParameter, Simulationsergebnis, Stoergroesse, Streckenblock } from './rechnen/typen'
+import type {
+  Begrenzung,
+  ReglerParameter,
+  Schrittreglervorgabe,
+  Simulationsergebnis,
+  Stoergroesse,
+  Streckenblock,
+} from './rechnen/typen'
 
 function speichere(daten: Blob, dateiname: string): void {
   const adresse = URL.createObjectURL(daten)
@@ -94,6 +101,8 @@ export function exportiereCsv(
   stoerung: Stoergroesse,
   snapshots: Snapshot[] = [],
   dateiname = 'sprungantwort.csv',
+  /** Nur beim Reglertyp 'Schritt' mitgeben - landet dann im Kopf. */
+  schrittregler?: Schrittreglervorgabe,
 ): void {
   const stoerungAktiv = stoerung.dz !== 0
   const zeilen: string[] = []
@@ -102,7 +111,19 @@ export function exportiereCsv(
   kopf('Regelkreis-Simulator', 'Sprungantwort des geschlossenen Kreises')
   kopf('Regelstrecke', beschreibeStrecke(strecke))
   kopf('Reglertyp', regler.typ)
-  kopf('Kp', csvZahl(regler.kp, 4))
+  if (schrittregler) {
+    kopf('Regeltakt in s', csvZahl(schrittregler.takt, 4))
+    kopf('Totband', csvZahl(schrittregler.totband, 4))
+    kopf(
+      'Schrittweiten',
+      `bis ${csvZahl(schrittregler.schwelle1, 3)}: ${csvZahl(schrittregler.schritt1, 3)}; ` +
+        `bis ${csvZahl(schrittregler.schwelle2, 3)}: ${csvZahl(schrittregler.schritt2, 3)}; ` +
+        `darueber: ${csvZahl(schrittregler.schritt3, 3)}`,
+    )
+    kopf('Startwert der Stellgroesse', csvZahl(schrittregler.startwert, 3))
+  } else {
+    kopf('Kp', csvZahl(regler.kp, 4))
+  }
   if (zeigtTn(regler.typ)) kopf('Tn in s', csvZahl(regler.tn, 4))
   if (zeigtTvN(regler.typ)) {
     kopf('Tv in s', csvZahl(regler.tv, 4))

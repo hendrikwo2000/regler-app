@@ -71,3 +71,29 @@ export const BEISPIELE: Beispiel[] = [
 export function bloeckeVon(beispiel: Beispiel): Streckenblock[] {
   return beispiel.strecke.map((block) => ({ ...block }))
 }
+
+/**
+ * Hendriks ESP32-Lueftersteuerung: die Spannungsregelung des LM2596 aus
+ * Komplett_Luefter_Test.ino, updateVoltReg().
+ *
+ * Steht bewusst NICHT bei den drei Beispielen im Kopf, sondern hinter einem
+ * Knopf im zugeklappten Abschnitt "Digitaler Regler" - es ist ein Sonderfall
+ * fuer genau ein Geraet, kein allgemeines Lehrbeispiel.
+ *
+ * Die Streckenverstaerkung ist geschaetzt: 1,5 bis 26 V ueber 255 Digit sind
+ * 0,096 V je Digit. Sobald die Kennlinie gemessen ist, gehoert der Wert hier
+ * ersetzt - es ist die einzige Stelle.
+ */
+export const LUEFTERSTEUERUNG = {
+  /** V je Stellschritt (Digit) */
+  voltProDigit: 24.5 / 255,
+  strecke: (): Streckenblock[] => [
+    // RC-Glied R44/C19/R45 vor dem Feedback-Pin, ~16 Hz laut Code-Kommentar
+    { id: 'lm-rc', art: 'PT1', k: 24.5 / 255, t1: 0.01 },
+    // LM2596-Eigenregelung samt Ausgangsfilter - gegenueber 60 ms Takt schnell
+    { id: 'lm-buck', art: 'PT1', k: 1, t1: 0.001 },
+  ],
+  sollwert: 5,
+  /** writePwmvDuty() klemmt auf 0..255 */
+  begrenzung: { aktiv: true, uMin: 0, uMax: 255 },
+} as const

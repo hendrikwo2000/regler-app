@@ -19,8 +19,13 @@ import type { ReglerParameter, Reglertyp } from './typen'
 /** Anzahl der Reglerzustaende im Gesamtzustandsvektor (immer vorne). */
 export const REGLER_ZUSTAENDE = 2
 
+/** Der Schrittregler hat keinen der drei Anteile - er laeuft ueber abtastregler.ts. */
+export function istSchrittregler(r: ReglerParameter): boolean {
+  return r.typ === 'Schritt'
+}
+
 export function hatPAnteil(r: ReglerParameter): boolean {
-  return r.typ !== 'I' && r.typ !== 'D'
+  return r.typ !== 'I' && r.typ !== 'D' && r.typ !== 'Schritt'
 }
 
 export function hatIAnteil(r: ReglerParameter): boolean {

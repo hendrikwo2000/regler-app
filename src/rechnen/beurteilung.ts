@@ -63,6 +63,8 @@ export function beurteile(
   kennwerte: Kennwerte,
   ergebnis: Simulationsergebnis,
   begrenzung?: Begrenzung,
+  /** Nur beim abtastenden Schrittregler gesetzt - dann ist das Totband die Ursache. */
+  schrittregler?: { totband: number },
 ): string {
   const w = ergebnis.sollwert
 
@@ -104,9 +106,16 @@ export function beurteile(
     // Gleiches Vorzeichen wie der Sollwert heisst: die Regelgroesse bleibt
     // hinter ihm zurueck. Das gilt fuer negative Sprunghoehen genauso.
     const bleibtZurueck = abweichung * w > 0
+    // Passt die Abweichung ins Totband, ist sie dessen Folge - dann waere
+    // "ohne I-Anteil" die falsche Begruendung: der Schrittregler integriert
+    // ja, er hoert nur innerhalb des Bandes damit auf.
+    const ausTotband =
+      schrittregler !== undefined && Math.abs(abweichung) <= schrittregler.totband
     saetze.push(
       `Bleibt ${wert(Math.abs(abweichung))} ${bleibtZurueck ? 'unter' : 'ueber'} dem Sollwert stehen - ` +
-        'ohne I-Anteil verschwindet das nicht.',
+        (ausTotband
+          ? `das ist das Totband von ±${wert(schrittregler!.totband)}, innerhalb dessen der Regler nichts tut.`
+          : 'ohne I-Anteil verschwindet das nicht.'),
     )
   }
 

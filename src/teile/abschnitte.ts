@@ -13,6 +13,7 @@ import { useCallback, useState } from 'react'
 export type AbschnittsSchluessel =
   | 'stoerung'
   | 'begrenzung'
+  | 'digital'
   | 'einstellregeln'
   | 'vergleich'
   | 'export'
@@ -25,6 +26,7 @@ export type Klappzustand = Record<AbschnittsSchluessel, boolean>
 export const VOREINSTELLUNG: Klappzustand = {
   stoerung: false,
   begrenzung: false,
+  digital: false,
   einstellregeln: false,
   vergleich: false,
   export: false,
