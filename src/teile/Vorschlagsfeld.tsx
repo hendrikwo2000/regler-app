@@ -1,6 +1,6 @@
 // Automatische Einstellregeln.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { METHODEN, berechneVorschlag } from '../rechnen/einstellregeln'
 import type { Methode, Wendetangente } from '../rechnen/einstellregeln'
 import type { ReglerParameter, Streckenblock } from '../rechnen/typen'
@@ -18,6 +18,15 @@ export default function Vorschlagsfeld({ strecke, regler, onRegler, onTangente }
   const [meldung, setMeldung] = useState<string | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
   const [laeuft, setLaeuft] = useState(false)
+
+  // Meldung und Fehler gelten immer nur fuer die Strecke, an der gerechnet
+  // wurde. Blieben sie stehen, behauptete die Oberflaeche nach einem Umbau
+  // Falsches - etwa "diese Strecke hat keine Verzugszeit", obwohl inzwischen
+  // eine Totzeit angehaengt ist.
+  useEffect(() => {
+    setMeldung(null)
+    setFehler(null)
+  }, [strecke])
 
   const rechne = () => {
     setLaeuft(true)
@@ -58,7 +67,6 @@ export default function Vorschlagsfeld({ strecke, regler, onRegler, onTangente }
 
   return (
     <div className="vorschlag">
-      <h2>Einstellregel anwenden</h2>
       <label className="feldzeile">
         Verfahren
         <select value={methode} onChange={(e) => setMethode(e.target.value as Methode)}>

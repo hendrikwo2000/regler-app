@@ -45,7 +45,25 @@ LINKS                                    RECHTS
 ▸ Einstellregeln      (zu)               ▸ Export             (zu)
 ```
 
-Sichtbar beim Start: rund 20 Bedienelemente statt 61.
+**Nachgemessen nach der Umsetzung:** die im Entwurf geschaetzten "rund 20
+Bedienelemente" waren zu optimistisch - es sind 56 statt vorher 61. Die
+Schaetzung hatte die Regelstrecke uebersehen: allein die drei PT1-Bloecke
+bringen 24 Bedienelemente mit, der Regler weitere 13, und beides muss offen
+bleiben, weil es das eigentliche Werkzeug ist.
+
+Was tatsaechlich abgenommen hat, ist die gleichzeitige Forderung an den
+Benutzer:
+
+| | vorher | nachher |
+|---|---|---|
+| Bereiche, die gleichzeitig Aufmerksamkeit verlangen | 8 | 2 (Strecke, Regler) |
+| Zeilen in der Kennwerte-Tafel | 9 bis 10 | 4 |
+| Woerter auf der Seite | 396 | 251 |
+| Einstiegspunkte | keine | 3 Beispiele |
+| Deutung des Ergebnisses | keine | ein Satz, immer sichtbar |
+
+Die Zahl der Bedienelemente war die falsche Messgroesse: was ueberfordert hat,
+war nicht ihre Menge, sondern dass alles gleich wichtig aussah.
 
 Zwei Verschiebungen gegenueber heute:
 

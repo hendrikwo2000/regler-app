@@ -2,7 +2,7 @@
 // Hand ausrechnen laesst. Nur so ist belegbar, dass die Kurven stimmen.
 
 import { describe, expect, it } from 'vitest'
-import { simuliere } from './kreis'
+import { ZIELPUNKTE, simuliere } from './kreis'
 import { berechneKennwerte } from './kennwerte'
 import { hatDAnteil, hatIAnteil } from './regler'
 import type { ReglerParameter, Streckenblock } from './typen'
@@ -658,5 +658,36 @@ describe('Stabilitaet', () => {
       geschlossen: true,
     })
     expect(erg.instabil).toBe(false)
+  })
+
+  // Eine instabile Kurve wurde frueher ungeausduennt weitergereicht - bis zu
+  // 300.001 Punkte in einem SVG-Pfad. Das Zeichnen legte die Oberflaeche fuer
+  // Sekunden lahm, und zwar genau dann, wenn man am Schieber dreht.
+  it('duennt auch eine instabile Kurve auf die Zielpunktzahl aus', () => {
+    const erg = simuliere({
+      strecke: [pt1(1, 1, 'a'), { id: 'b', art: 'PT2', k: 1, t: 1, d: 0.7 }, { id: 'c', art: 'Totzeit', tt: 0.5 }],
+      regler: { typ: 'PID', kp: 9, tn: 4, tv: 0.3786, n: 100 },
+      sollwert: 1,
+      geschlossen: true,
+    })
+    expect(erg.instabil).toBe(true)
+    expect(erg.t.length).toBeLessThanOrEqual(ZIELPUNKTE + 2)
+    expect(erg.y.length).toBe(erg.t.length)
+    expect(erg.u.length).toBe(erg.t.length)
+    expect(erg.e.length).toBe(erg.t.length)
+  })
+
+  it('behaelt beim Ausduennen den Anfang und das Ende der instabilen Kurve', () => {
+    const vorgabe = {
+      strecke: [pt1(1, 1, 'a'), pt1(1, 1, 'b'), pt1(1, 1, 'c')],
+      regler: pRegler(50),
+      sollwert: 1,
+      geschlossen: true,
+    }
+    const gezeigt = simuliere(vorgabe)
+    const voll = simuliere({ ...vorgabe, roh: true })
+    expect(gezeigt.t[0]).toBe(voll.t[0])
+    expect(gezeigt.t[gezeigt.t.length - 1]).toBe(voll.t[voll.t.length - 1])
+    expect(gezeigt.y[gezeigt.y.length - 1]).toBe(voll.y[voll.y.length - 1])
   })
 })

@@ -484,7 +484,7 @@ export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
     )
   }
 
-  if (vorgabe.roh || instabil) {
+  if (vorgabe.roh) {
     return {
       t: roh.t,
       y: roh.y,
@@ -503,7 +503,12 @@ export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
     }
   }
 
-  const bis = vorgabe.dauer !== undefined ? roh.y.length - 1 : zuschnittIndex(roh.y, endwert)
+  // Ausgeduennt wird immer - auch bei einer instabilen Kurve. Ungeduennt sind
+  // das bis zu MAX_SCHRITTE Punkte in einem einzigen SVG-Pfad, und das legte
+  // die Oberflaeche fuer Sekunden lahm, sobald man am Schieber drehte.
+  // Zugeschnitten wird dagegen nur, was auch eingeschwungen ist: eine
+  // weglaufende Kurve soll ganz zu sehen sein, nur eben mit weniger Punkten.
+  const bis = instabil || vorgabe.dauer !== undefined ? roh.y.length - 1 : zuschnittIndex(roh.y, endwert)
   const fertig = duenneAus(roh, bis, endwert)
 
   return {
@@ -516,7 +521,7 @@ export function simuliere(vorgabe: Simulationsvorgabe): Simulationsergebnis {
     dauer: fertig.t[fertig.t.length - 1],
     endwert,
     eingeschwungen,
-    instabil: false,
+    instabil,
     itae: roh.itae,
     uMax: roh.uMax,
     saettigungsAnteil: roh.saettigungsAnteil,

@@ -4,7 +4,8 @@
 // laege der ganze brauchbare Bereich in den ersten Millimetern.
 // Das Zahlenfeld laesst auch Werte ausserhalb der Schieberspanne zu.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { alsZahl, formatiereZahl } from './eingabe'
 
 interface Props {
   bezeichnung: string
@@ -35,15 +36,19 @@ export default function Schieber({
   hinweis,
   aus = false,
 }: Props) {
-  const [text, setText] = useState<string>(String(wert))
+  const [text, setText] = useState<string>(() => formatiereZahl(wert))
+  const ausDiesemFeld = useRef(false)
 
+  // Nur Aenderungen von aussen (Beispiel geladen, Einstellregel uebernommen,
+  // Schieber gezogen) ziehen den Text nach. Beim Tippen bleibt stehen, was
+  // getippt wurde - sonst springt das Feld mitten in der Eingabe auf den
+  // begrenzten Wert und man kann die Zahl nicht zu Ende schreiben.
   useEffect(() => {
-    const eigen = Number(text.replace(',', '.'))
-    if (!Number.isFinite(eigen) || Math.abs(eigen - wert) > 1e-9) {
-      setText(wert.toLocaleString('de-DE', { maximumFractionDigits: 4, useGrouping: false }))
+    if (ausDiesemFeld.current) {
+      ausDiesemFeld.current = false
+      return
     }
-    // Nur bei Aenderung von aussen nachziehen, sonst springt der Cursor.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setText(formatiereZahl(wert))
   }, [wert])
 
   const nachPosition = (position: number): number => {
@@ -86,9 +91,16 @@ export default function Schieber({
           disabled={aus}
           onChange={(ereignis) => {
             setText(ereignis.target.value)
-            const v = Number(ereignis.target.value.replace(',', '.'))
-            if (Number.isFinite(v)) onWert(v)
+            const v = alsZahl(ereignis.target.value)
+            if (v !== null) {
+              ausDiesemFeld.current = true
+              onWert(v)
+            }
           }}
+          // Beim Verlassen steht im Feld wieder der Wert, mit dem tatsaechlich
+          // gerechnet wird. Ohne das zeigte das Feld nach einer begrenzten
+          // Eingabe dauerhaft etwas anderes an als die Kurve darstellt.
+          onBlur={() => setText(formatiereZahl(wert))}
         />
         {einheit && <span className="schieber-einheit">{einheit}</span>}
       </span>

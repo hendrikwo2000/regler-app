@@ -259,13 +259,27 @@ export default function Diagramm({
     { farbe: f.w, text: 'w Sollwert', gestrichelt: true },
   ]
   if (schalter.stellgroesse) legende.push({ farbe: f.u, text: 'u(t) Stellgroesse' })
-  if (zeigeSaettigung) legende.push({ farbe: f.saettigung, text: 'u(t) in Saettigung' })
+  // Nur auffuehren, wenn die Begrenzung auch wirklich einmal gegriffen hat -
+  // sonst stand da ein Farbstrich zu einer Kurve, die es gar nicht gibt.
+  if (zeigeSaettigung && ergebnis.saettigungsAnteil > 0)
+    legende.push({ farbe: f.saettigung, text: 'u(t) in Saettigung' })
   if (schalter.regelabweichung) legende.push({ farbe: f.e, text: 'e(t) Regelabweichung' })
   if (zeigeOffen) legende.push({ farbe: f.offen, text: 'Strecke ohne Regler' })
   if (tangente && schalter.offeneAntwort)
     legende.push({ farbe: f.tangente, text: 'Wendetangente', gestrichelt: true })
   snapshots.forEach((snap, i) =>
     legende.push({ farbe: f.snapshots[i % f.snapshots.length], text: snapshotBezeichnung(i, snap.regler), gestrichelt: true }),
+  )
+
+  // Breite des Legendenkastens aus der laengsten Beschriftung geschaetzt.
+  // Eine echte Textmessung gaebe es nur ueber das DOM - die Zeichnung soll
+  // aber auch fuer den Export ohne Bildschirm richtig herauskommen.
+  // 5,4 px je Zeichen ist an den tatsaechlichen Textbreiten gemessen (11 px
+  // system-ui liegt zwischen 4,9 und 5,25) und laesst etwas Luft; 42 px sind
+  // Rand, Farbstrich und Abstand zum Text.
+  const legendeBreite = Math.min(
+    flaeche.breite - 8,
+    42 + Math.max(...legende.map((e) => e.text.length)) * 5.4,
   )
 
   return (
@@ -614,10 +628,22 @@ export default function Diagramm({
         </text>
       )}
 
-      {/* Legende */}
+      {/* Legende. Der Kasten darunter ist noetig, weil die Eintraege sonst
+          mitten in den Kurven stehen - mit allen Schaltern an und vier
+          Snapshots sind das zwoelf Zeilen quer ueber die Zeichenflaeche. */}
       <g>
+        <rect
+          x={flaeche.x + 4}
+          y={flaeche.y + 4}
+          width={legendeBreite}
+          height={legende.length * 16 + 8}
+          rx={4}
+          fill={f.grund}
+          fillOpacity={0.88}
+          stroke={f.gitter}
+        />
         {legende.map((eintrag, i) => (
-          <g key={eintrag.text} transform={`translate(${flaeche.x + 10} ${flaeche.y + 14 + i * 16})`}>
+          <g key={eintrag.text} transform={`translate(${flaeche.x + 12} ${flaeche.y + 18 + i * 16})`}>
             <line
               x1={0}
               y1={-4}

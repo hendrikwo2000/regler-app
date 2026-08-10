@@ -586,3 +586,78 @@ footer {
   padding-top: 10px;
   border-top: 1px solid var(--rand);
 }
+
+/* --- Aufklappbare Abschnitte ------------------------------------------- */
+
+.abschnitt {
+  padding: 0;
+}
+
+.abschnitt > h2 {
+  margin: 0;
+}
+
+.abschnitt-kopf {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-radius: 10px;
+  padding: 12px 14px;
+  text-align: left;
+  font: inherit;
+  font-weight: 600;
+}
+
+.abschnitt-kopf:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--akzent-hell);
+}
+
+.abschnitt-pfeil {
+  color: var(--leise);
+  font-size: 0.8rem;
+  width: 12px;
+}
+
+.abschnitt-titel {
+  flex: 1;
+}
+
+.abschnitt-stand {
+  color: var(--leise);
+  font-weight: 400;
+  font-size: 0.85rem;
+}
+
+.abschnitt-inhalt {
+  padding: 0 14px 14px;
+}
+
+/* --- Beispiele im Kopf -------------------------------------------------- */
+
+.beispielwahl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.beispielwahl > span {
+  color: var(--leise);
+  font-size: 0.88rem;
+}
+
+/* --- Klartext-Beurteilung unter dem Diagramm ---------------------------- */
+
+.beurteilung {
+  background: var(--karte);
+  border: 1px solid var(--rand);
+  border-left: 4px solid var(--akzent);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 0;
+  font-size: 0.95rem;
+}

@@ -28,7 +28,6 @@ export default function Kurvenvergleich({ snapshots, onSnapshotHinzu, onSnapshot
   return (
     <div className="kurvenvergleich">
       <div className="kurvenvergleich-kopf">
-        <h2>Kurvenvergleich</h2>
         <button type="button" onClick={onSnapshotHinzu} disabled={voll} title={voll ? `Maximal ${MAX_SNAPSHOTS} Snapshots - zuerst einen entfernen` : undefined}>
           + Snapshot hinzufuegen
         </button>

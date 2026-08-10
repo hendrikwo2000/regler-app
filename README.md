@@ -13,6 +13,34 @@ Alles reagiert live - kein "Berechnen"-Knopf noetig. Sobald ein Schieber, ein
 Zahlenfeld oder ein Reglertyp geaendert wird, rechnet die Simulation neu und
 Diagramm sowie Kennwerte-Tafel aktualisieren sich sofort.
 
+**Am schnellsten faengt man mit einem Beispiel an** (Knoepfe oben im Kopf):
+
+| Beispiel | Strecke | Regler | Wozu |
+|---|---|---|---|
+| Heizung | PT1 (K=2; T1=120 s) + Totzeit 20 s | PI, Kp=1, Tn=60 s | traege Strecke mit Verzugszeit; auf P umschalten zeigt die bleibende Regelabweichung |
+| Motordrehzahl | PT1 (K=1,5; T1=0,3 s) + PT1 (K=1; T1=0,05 s) | PI, Kp=2, Tn=0,3 s | schnelle Kaskade mit unterlagertem Stromregelkreis |
+| Lehrbuch-Strecke | 3 x PT1 (K=1; T1=1 s) | P, Kp=4 | halbes Kkrit = 8, der Ziegler-Nichols-Fall |
+
+Ein Beispiel setzt Strecke, Regler und Sollwert; Stoergroesse, Begrenzung und
+Snapshots gehen dabei auf null zurueck.
+
+**Unter dem Diagramm steht immer ein Satz in Klartext**, der die Kurve
+beurteilt - ob sie ueberschwingt, wie lange sie braucht, ob eine bleibende
+Regelabweichung stehen bleibt oder der Kreis instabil ist. Absichtlich ohne
+Stellbefehl: Faustregeln wie "Kp verkleinern" stimmen nicht in jeder Lage.
+
+**Die selteneren Bereiche sind zugeklappt** - Stoergroesse,
+Stellgroessenbegrenzung, Einstellregeln, Kurvenvergleich, Export und die
+Feineinstellung des D-Anteils. Die Ueberschrift bleibt sichtbar, rechts daneben
+steht der aktuelle Stand ("aus", "2 von 4"), damit man einen aktiven Bereich
+nicht uebersieht. Was offen war, merkt sich die App ueber das Neuladen hinweg
+(`localStorage`, Schluessel `regler-abschnitte`); Strecken- und Reglerwerte
+werden weiterhin nicht gespeichert.
+
+Die Kennwerte-Tafel zeigt vier Werte offen - Ueberschwingweite, Ausregelzeit,
+bleibende Regelabweichung und Beharrungswert. Anregelzeit, Anstiegszeit, ITAE,
+|u|max, Sollwert und die Zeit in Saettigung stehen unter "weitere Kennwerte".
+
 ### Grundlagen
 
 1. **Regelstrecke aufbauen** (linke Spalte, oben): Start ist eine Reihenschaltung
@@ -23,7 +51,9 @@ Diagramm sowie Kennwerte-Tafel aktualisieren sich sofort.
    Die Reihenfolge der Bloecke aendert die Kurve rechnerisch nicht, nur die
    Totzeit reagiert an vorderster Stelle numerisch minimal anders (siehe
    *Bekannte Grenzen*).
-2. **Reglertyp waehlen** (P, I, D, PI, PD, PID) und Kp/Tn/Tv/N einstellen. Felder,
+2. **Reglertyp waehlen** (P, I, D, PI, PD, PID) und Kp/Tn einstellen; Tv und N
+   stehen unter "Feineinstellung des D-Anteils", die sich von selbst
+   aufklappt, sobald ein Reglertyp mit D-Anteil gewaehlt wird. Felder,
    die der gewaehlte Typ nicht braucht (z. B. Tn beim P-Regler), werden
    automatisch ausgegraut - ihr Wert bleibt aber gespeichert, falls spaeter
    wieder ein Typ mit diesem Anteil gewaehlt wird.
@@ -120,9 +150,14 @@ src/rechnen/     der fachliche Kern, ohne React - hier steckt die Physik
   regler.ts        P/I/D-Anteile einzeln zuschaltbar, D-Anteil als DT1
   kreis.ts         Schrittweite, Simulationsdauer, Zuschnitt, Stabilitaet
   kennwerte.ts     ue, An-/Ausregel-/Anstiegszeit, bleibende Regelabweichung, ITAE
+  beurteilung.ts   der Klartext-Satz unter dem Diagramm, reine Funktion
   einstellregeln.ts  Schwingungsversuch, Wendetangente, alle Tabellen
   *.test.ts        Tests gegen Systeme mit bekannter Loesung
 src/teile/       React-Komponenten (Diagramm ist ein eigenes SVG)
+  Abschnitt.tsx    aufklappbarer Bereich, offen/zu kommt von aussen
+  abschnitte.ts    Klappzustand samt Speicherung im localStorage
+  beispiele.ts     die drei Startpunkte, keine Komponente
+  eingabe.ts       Zahlenfelder deuten und zurueckschreiben
   snapshot.ts      Datentyp und Bezeichnung fuer den Kurvenvergleich, keine Komponente
 src/export.ts    PNG / SVG / CSV
 ```
@@ -223,6 +258,11 @@ Wendetangente bei einer Strecke ohne Verzugszeit.
 | Schwingungsversuch an PT1³ | **Kkrit = 8**, **Tkrit = 2π/√3 = 3,6276 s** |
 | Wendetangente an PT1³ | **Tu = 0,80547 s**, **Tg = 3,69453 s** |
 
+Dazu die Oberflaechenseite: jeder Fall des Klartext-Satzes einzeln, die drei
+Beispiele (starten stabil und eingeschwungen, liefern die im Abschnitt
+*Bedienung* genannten Kennwerte), das Deuten von Eingabetext und der
+gespeicherte Klappzustand gegen kaputte Werte im localStorage.
+
 ## Bekannte Grenzen
 
 - Steht eine **Totzeit ganz vorne** in der Kette, springt ihr Ausgang mitten in
@@ -231,7 +271,15 @@ Wendetangente bei einer Strecke ohne Verzugszeit.
   Flanke auf und halbiert sich mit der Schrittweite. Ein Test prueft genau das.
 - Kein Bode-Diagramm. Bewusst nicht in v1.
 - Liegen die Zeitkonstanten extrem weit auseinander, greift die Grenze von
-  300 000 Rechenschritten. Die Oberflaeche sagt das dann.
+  300 000 Rechenschritten. Die Oberflaeche sagt das dann. In dieser Lage
+  dauert eine Neurechnung bis zu drei Sekunden - bei einem instabilen Kreis
+  laeuft zusaetzlich die Gegenprobe mit fuenffach feinerer Schrittweite.
+  Die Kurve wird inzwischen aber auch im instabilen Fall auf 2000 Punkte
+  ausgeduennt; vorher gingen bis zu 300 001 Punkte in einen einzigen
+  SVG-Pfad und legten die Oberflaeche beim Schieberziehen lahm.
+- Das mobile Layout ist noch nicht angepasst: die Einstellungen stehen vor dem
+  Diagramm, die Achsenbeschriftung skaliert auf wenige Pixel herunter, und das
+  Fadenkreuz haengt an der Maus (kein Touch).
 
 ## Deploy
 
