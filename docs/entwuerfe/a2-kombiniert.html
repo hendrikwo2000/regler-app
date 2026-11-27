@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entwurf A2 · Wirkungsplan oben mit Aufgabe</title>
+<link rel="stylesheet" href="gemeinsam.css">
+<style>
+  .seite { max-width: 1440px; margin: 0 auto; padding: 20px 24px 24px; display: grid; gap: 16px; }
+  .seite > *, .raster > * { min-width: 0; }
+
+  /* Wirkungsplan */
+  .plan-karte { position: relative; padding: 14px 20px 16px; }
+  .plan-kopf { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; min-height: 28px; }
+  .plan-kopf .vorlage { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
+  .auswahl { height: 28px; border: 1px solid var(--linie-stark); border-radius: 6px; background: var(--grund); padding: 0 8px; font-size: 13px; }
+
+  .plan { position: relative; display: flex; align-items: center; flex-wrap: wrap; row-gap: 12px; }
+  .plan.kreis { padding-bottom: 28px; }
+  .plan .verbindung { color: var(--text-3); display: flex; padding: 0 2px; }
+  .block {
+    display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 12px 0 8px;
+    border: 1px solid var(--linie-stark); border-radius: 10px; background: var(--flaeche);
+    text-align: left; transition: border-color 140ms var(--kurve), background-color 140ms var(--kurve);
+  }
+  .block:hover { background: var(--erhoeht); }
+  .block[aria-expanded="true"] { border-color: var(--akzent); background: var(--akzent-flaeche); }
+  .block .name { font-size: 13px; font-weight: 500; line-height: 16px; display: block; }
+  .block .param { font: 12px/16px var(--mono); color: var(--text-2); display: block; white-space: nowrap; }
+  .block.fest { background: var(--grund); cursor: default; }
+  .block.raetsel { border-style: dashed; background: var(--grund); cursor: default; min-width: 120px; }
+  .plus-block { height: 48px; width: 40px; border: 1px dashed var(--linie-stark); border-radius: 10px; background: transparent; color: var(--text-2); display: grid; place-items: center; }
+  .plus-block:hover { color: var(--akzent); border-color: var(--akzent); }
+  .plus-block svg { width: 16px; height: 16px; }
+  .summe { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--linie-stark); display: grid; place-items: center; font: 500 13px var(--mono); color: var(--text-2); flex: none; }
+  .rueck { position: absolute; border: 1px solid var(--text-3); border-top: 0; border-radius: 0 0 6px 6px; pointer-events: none; }
+  .rueck span { position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); background: var(--flaeche); padding: 0 8px; font-size: 12px; line-height: 16px; color: var(--text-3); }
+
+  /* Fenster mit den Blockwerten */
+  .fenster {
+    position: absolute; z-index: 10; width: 400px; padding: 14px 16px 16px;
+    background: var(--flaeche); border: 1px solid var(--linie-stark); border-radius: 14px;
+    box-shadow: var(--schatten-schwebend); display: grid; gap: 14px;
+    animation: auf 180ms var(--kurve);
+  }
+  @keyframes auf { from { opacity: 0; transform: translateY(-4px); } }
+  .fenster .ueber { display: flex; align-items: center; gap: 10px; }
+  .fenster .ueber h3 { font-size: 14px; font-weight: 500; }
+  .fenster .ueber .auswahl { margin-left: auto; }
+  .fenster .unten { display: flex; justify-content: space-between; gap: 8px; }
+  .fenster .feld { grid-template-columns: 112px minmax(0,1fr) 68px; gap: 12px; }
+  .fenster .feld label { grid-column: auto; }
+  .fenster .spitze { position: absolute; top: -6px; width: 10px; height: 10px; background: var(--flaeche); border-left: 1px solid var(--linie-stark); border-top: 1px solid var(--linie-stark); transform: rotate(45deg); }
+
+  /* Diagramm und rechte Spalte */
+  .raster { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+  .diagramm-karte { padding: 14px 16px 8px; }
+  .diagramm-kopf { display: flex; align-items: center; gap: 20px; padding: 0 4px 4px; min-height: 28px; }
+  .legende { display: flex; gap: 16px; font-size: 13px; color: var(--text-2); }
+  .legende i { display: inline-block; width: 16px; height: 2px; vertical-align: 4px; margin-right: 6px; border-radius: 1px; }
+  .diagramm-kopf .schalter-zeile { margin-left: auto; }
+  .diagramm { height: clamp(300px, calc(100vh - 320px), 560px); }
+
+  .seitenspalte { display: grid; gap: 16px; }
+  .seitenspalte .karte { padding: 16px 20px; }
+  .seitenspalte h2 { margin-bottom: 12px; }
+  .seitenspalte .hinweis { margin-top: 12px; }
+
+  .kacheln { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px; }
+  .kachel .bez { font-size: 12px; color: var(--text-2); line-height: 16px; }
+  .kachel .wert { font: 500 24px/30px var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  .kachel .wert small { font-size: 13px; font-weight: 400; color: var(--text-2); margin-left: 2px; letter-spacing: 0; }
+  .kachel .zusatz { font-size: 12px; color: var(--text-3); line-height: 16px; }
+
+  /* Aufgabe */
+  .ablesung { display: grid; gap: 12px; }
+  .ablese-zeile { display: grid; grid-template-columns: 1fr 100px 20px; align-items: center; gap: 8px; }
+  .ablese-zeile label { font-size: 14px; }
+  .ablese-zeile label small { display: block; color: var(--text-3); font-size: 12px; }
+  .ablese-zeile .zahlfeld { position: relative; }
+  .ablese-zeile input { width: 100%; height: 32px; padding: 0 28px 0 8px; text-align: right; border: 1px solid var(--linie-stark); border-radius: 8px; background: var(--grund); font-family: var(--mono); font-size: 14px; }
+  .ablese-zeile input.gut { border-color: var(--gut); }
+  .ablese-zeile input.schlecht { border-color: var(--schlecht); }
+  .ablese-zeile .einheit { position: absolute; right: 8px; top: 7px; color: var(--text-3); font-size: 12px; }
+  .ablese-zeile .zeichen { width: 18px; height: 18px; }
+  .ablese-zeile .zeichen.gut { color: var(--gut); }
+  .ablese-zeile .zeichen.schlecht { color: var(--schlecht); }
+  .ablese-zeile .loesung { grid-column: 2 / 4; font: 12px var(--mono); color: var(--text-2); text-align: right; margin-top: -6px; }
+  .knopfreihe { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+  .ergebnis { font-size: 14px; }
+
+  @media (max-width: 900px) {
+    .raster { grid-template-columns: 1fr; }
+    .diagramm { height: 300px; }
+    .kopf { padding: 0 16px; gap: 12px; }
+    .kopf h1, .kopf .rechts .text, .zurueck .text { display: none; }
+    .seite { padding: 16px; }
+    .plan { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+    .plan.kreis { padding-bottom: 28px; }
+    .fenster { left: 16px !important; right: 16px; width: auto; }
+    .fenster .spitze { display: none; }
+    .seg button { padding: 0 10px; }
+  }
+</style>
+</head>
+<body>
+<header class="kopf">
+  <a class="zurueck" href="index.html">‹<span class="text"> Entwürfe</span></a>
+  <h1>Regelstrecke</h1>
+  <div class="seg" id="modus" role="group" aria-label="Ansicht">
+    <button type="button" aria-pressed="true" data-modus="strecke">Strecke</button>
+    <button type="button" aria-pressed="false" data-modus="aufgabe">Aufgabe</button>
+    <button type="button" aria-pressed="false" data-modus="kreis">Regelkreis</button>
+  </div>
+  <div class="rechts">
+    <button class="knopf" type="button" id="merken"></button>
+  </div>
+</header>
+
+<main class="seite">
+  <section class="karte plan-karte" id="plan-karte" aria-label="Wirkungsplan">
+    <div class="plan-kopf">
+      <h2>Wirkungsplan</h2>
+      <label class="vorlage"><span id="vorlage-text">Vorlage</span>
+        <select class="auswahl" id="vorlage"></select>
+      </label>
+    </div>
+    <div class="plan" id="plan"></div>
+  </section>
+
+  <div class="raster">
+    <section class="karte diagramm-karte" aria-label="Sprungantwort">
+      <div class="diagramm-kopf">
+        <div class="legende" id="legende"></div>
+        <label class="schalter-zeile" id="tangente-zeile"><input type="checkbox" class="schalter" id="tangente" checked> Wendetangente</label>
+      </div>
+      <svg class="diagramm" id="dia" role="img" aria-label="Sprungantwort"></svg>
+    </section>
+
+    <aside class="seitenspalte" id="spalte"></aside>
+  </div>
+</main>
+
+<script src="gemeinsam.js"></script>
+<script>
+  document.getElementById('merken').innerHTML = ICON.merken + '<span class="text">Kurve merken</span>'
+
+  // Kurzform fuer die Bloecke im Plan, damit vier Bloecke in eine Zeile passen
+  const kurz = (b) => {
+    switch (b.art) {
+      case 'P': return `K ${zahl(b.k, 1)}`
+      case 'PT1': return `K ${zahl(b.k, 1)} · T ${zahl(b.t, 1)} s`
+      case 'PT2s': return `K ${zahl(b.k, 1)} · T ${zahl(b.t, 1)} s · D ${zahl(b.d, 2)}`
+      case 'I': return `Ti ${zahl(b.t, 1)} s`
+      case 'Tt': return `${zahl(b.t, 1)} s`
+      case 'Regler': return `Kp ${zahl(b.kp, 2)} · Tn ${zahl(b.tn, 1)} s`
+      default: return ''
+    }
+  }
+
+  const zustand = {
+    modus: 'strecke',
+    vorlage: 'PTnTt',
+    bloecke: kopie(VORLAGEN.PTnTt.bloecke),
+    regler: { art: 'Regler', kp: 0.5, tn: 8 },
+    offen: null,
+    cursor: { t1: 6, t2: 18 },
+    alte: [],
+    aufgabe: null,
+  }
+
+  // ---------- Aufgabe ----------
+  function neueAufgabe() {
+    const r = (a, b, s) => Math.round((a + Math.random() * (b - a)) / s) * s
+    const faktor = r(0.6, 1.4, 0.1)
+    const bloecke = kopie(VORLAGEN[zustand.vorlage].bloecke).map((b) => {
+      if ('k' in b) b.k = r(1, 3, 0.5)
+      if ('t' in b) b.t = Math.max(0.5, Math.round(b.t * faktor * 2) / 2)
+      return b
+    })
+    bloecke.filter((b) => b.art === 'PT1').forEach((b, i, a) => { if (i) b.k = 1; b.t = a[0].t })
+    zustand.aufgabe = { bloecke, eingabe: {}, geprueft: false, loesung: false }
+  }
+
+  // ---------- Auswahl oben ----------
+  const sel = document.getElementById('vorlage')
+  sel.innerHTML = Object.entries(VORLAGEN).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('')
+  sel.value = zustand.vorlage
+  sel.addEventListener('change', () => {
+    zustand.vorlage = sel.value
+    zustand.bloecke = kopie(VORLAGEN[sel.value].bloecke)
+    zustand.offen = null
+    zustand.alte = []
+    const d = VORLAGEN[sel.value].dauer
+    zustand.cursor = { t1: Math.round(d * 0.15), t2: Math.round(d * 0.45) }
+    if (zustand.modus === 'aufgabe') neueAufgabe()
+    alles()
+  })
+
+  document.querySelectorAll('#modus button').forEach((b) => b.addEventListener('click', () => {
+    zustand.modus = b.dataset.modus
+    document.querySelectorAll('#modus button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
+    zustand.offen = null
+    if (zustand.modus === 'aufgabe' && !zustand.aufgabe) neueAufgabe()
+    alles()
+  }))
+
+  // ---------- Wirkungsplan ----------
+  function planZeichnen() {
+    const plan = document.getElementById('plan')
+    const m = zustand.modus
+    plan.classList.toggle('kreis', m === 'kreis')
+    document.getElementById('vorlage-text').textContent = m === 'aufgabe' ? 'Streckentyp' : 'Vorlage'
+    const block = (b, titel, param, idx) => idx === null
+      ? `<span class="block fest">${symbol(b)}<span><span class="name">${titel}</span><span class="param">${param}</span></span></span>`
+      : `<button type="button" class="block" data-idx="${idx}" aria-expanded="${zustand.offen === idx}" aria-haspopup="dialog">
+          ${symbol(b)}<span><span class="name">${titel}</span><span class="param">${param}</span></span></button>`
+    const pfeil = `<span class="verbindung">${ICON.pfeil}</span>`
+    let h = ''
+    if (m === 'aufgabe') {
+      h = block('Sprung', 'Sprung y', '1 V bei 2 s', null) + pfeil +
+        `<span class="block raetsel">${symbol('Unbekannt')}<span><span class="name">${VORLAGEN[zustand.vorlage].name}</span><span class="param">Werte verdeckt</span></span></span>` + pfeil +
+        block('Anzeige', 'Anzeige', 'x(t)', null)
+    } else {
+      h = m === 'kreis'
+        ? block('Sprung', 'Sollwert w', '1 V bei 2 s', null) + pfeil + '<span class="summe" id="summe">−</span>' + pfeil +
+          block('Regler', 'PI-Regler', kurz(zustand.regler), 'regler') + pfeil
+        : block('Sprung', 'Sprung y', '1 V bei 2 s', null) + pfeil
+      zustand.bloecke.forEach((b, i) => { h += block(b.art, BLOCKARTEN[b.art].name, kurz(b), i) + pfeil })
+      h += `<button type="button" class="plus-block" id="plus" aria-label="Block anhängen">${ICON.plus}</button>` + pfeil
+      h += `<span id="ende">${block('Anzeige', 'Anzeige', 'x(t)', null)}</span>`
+      if (m === 'kreis') h += '<div class="rueck" id="rueck"><span>Rückführung x</span></div>'
+    }
+    plan.innerHTML = h
+    plan.querySelectorAll('[data-idx]').forEach((el) => el.addEventListener('click', (ev) => {
+      ev.stopPropagation()
+      const v = el.dataset.idx === 'regler' ? 'regler' : Number(el.dataset.idx)
+      zustand.offen = zustand.offen === v ? null : v
+      planZeichnen(); fensterZeichnen()
+    }))
+    document.getElementById('plus')?.addEventListener('click', (ev) => {
+      ev.stopPropagation()
+      zustand.bloecke.push({ art: 'PT1', k: 1, t: 1 })
+      zustand.offen = zustand.bloecke.length - 1
+      alles()
+    })
+    if (m === 'kreis') {
+      const r = plan.getBoundingClientRect()
+      const a = document.getElementById('summe').getBoundingClientRect()
+      const e = document.getElementById('ende').getBoundingClientRect()
+      const rueck = document.getElementById('rueck')
+      rueck.style.left = (a.left + a.width / 2 - r.left) + 'px'
+      rueck.style.width = (e.left + e.width / 2 - a.left - a.width / 2) + 'px'
+      rueck.style.top = (a.bottom - r.top) + 'px'
+      rueck.style.height = (r.bottom - a.bottom - 8) + 'px'
+    }
+  }
+
+  // ---------- Fenster mit den Blockwerten ----------
+  function fensterZeichnen() {
+    document.getElementById('fenster')?.remove()
+    if (zustand.offen === null || zustand.modus === 'aufgabe') return
+    const b = zustand.offen === 'regler' ? zustand.regler : zustand.bloecke[zustand.offen]
+    const knopf = document.querySelector(`[data-idx="${zustand.offen}"]`)
+    if (!b || !knopf) return
+    const karte = document.getElementById('plan-karte')
+    const istRegler = zustand.offen === 'regler'
+    const loeschbar = !istRegler && zustand.bloecke.length > 1
+    const f = document.createElement('div')
+    f.className = 'fenster'
+    f.id = 'fenster'
+    f.setAttribute('role', 'dialog')
+    f.setAttribute('aria-label', BLOCKARTEN[b.art].name + ' einstellen')
+    f.innerHTML = `<span class="spitze"></span>
+      <div class="ueber">${symbol(b.art)}<h3>${BLOCKARTEN[b.art].name}</h3>
+        ${istRegler ? '' : `<select class="auswahl" id="art" aria-label="Blockart">
+          ${['P', 'PT1', 'PT2s', 'I', 'Tt'].map((a) => `<option value="${a}" ${a === b.art ? 'selected' : ''}>${BLOCKARTEN[a].name}</option>`).join('')}</select>`}
+      </div>
+      ${felderHtml(b)}
+      <div class="unten">
+        ${istRegler ? '<button class="knopf" type="button" id="chr">Nach Chien/Hrones/Reswick</button>' : '<span></span>'}
+        ${loeschbar ? '<button class="knopf leise" type="button" id="weg">Entfernen</button>' : ''}
+      </div>`
+    karte.appendChild(f)
+    // unter den Block setzen, aber innerhalb der Karte halten
+    const kr = karte.getBoundingClientRect(), br = knopf.getBoundingClientRect()
+    const links = Math.max(12, Math.min(br.left - kr.left, kr.width - 400 - 12))
+    f.style.left = links + 'px'
+    f.style.top = (br.bottom - kr.top + 10) + 'px'
+    f.querySelector('.spitze').style.left = Math.max(12, Math.min(376, br.left - kr.left - links + 20)) + 'px'
+    f.addEventListener('click', (ev) => ev.stopPropagation())
+
+    felderBinden(f, b, () => {
+      knopf.querySelector('.param').textContent = kurz(b)
+      rechnen()
+    })
+    f.querySelector('#weg')?.addEventListener('click', () => {
+      zustand.bloecke.splice(zustand.offen, 1)
+      zustand.offen = null
+      alles()
+    })
+    f.querySelector('#art')?.addEventListener('change', (ev) => {
+      zustand.bloecke[zustand.offen] = { art: ev.target.value, k: b.k ?? 1, t: b.t ?? 2, d: 0.3 }
+      alles()
+    })
+    f.querySelector('#chr')?.addEventListener('click', () => {
+      const s = simuliere(zustand.bloecke, { dauer: VORLAGEN[zustand.vorlage].dauer })
+      const r = chienHronesReswick(kennwerte(s, zustand.bloecke))
+      zustand.regler.kp = Math.round(r.kp * 100) / 100
+      zustand.regler.tn = Math.round(r.tn * 2) / 2
+      alles()
+    })
+  }
+
+  // Klick daneben oder Escape schliesst das Fenster
+  document.addEventListener('click', (ev) => {
+    if (zustand.offen !== null && !ev.target.closest('#fenster')) { zustand.offen = null; planZeichnen(); fensterZeichnen() }
+  })
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && zustand.offen !== null) {
+      const war = zustand.offen
+      zustand.offen = null; planZeichnen(); fensterZeichnen()
+      document.querySelector(`[data-idx="${war}"]`)?.focus()
+    }
+  })
+
+  // ---------- Rechnen und rechte Spalte ----------
+  const kurzUrteil = (kw) => urteil(kw).replace(/^Tu\/Tg = [0-9,]+, also /, 'Die Strecke ist ')
+
+  const kachel = (bez, wert, einheit, zusatz) =>
+    `<div class="kachel"><div class="bez">${bez}</div><div class="wert">${wert}${einheit ? `<small>${einheit}</small>` : ''}</div><div class="zusatz">${zusatz || '&nbsp;'}</div></div>`
+
+  const messKarte = (sim) => `<section class="karte"><h2>Messung</h2><table class="mess" id="mess">${messTabelle(sim, zustand.cursor)}</table>
+    <p class="hinweis">Cursor 1 und 2 im Diagramm ziehen</p></section>`
+
+  function rechnen() {
+    const m = zustand.modus
+    const dauer = VORLAGEN[zustand.vorlage].dauer * (m === 'kreis' ? 1.5 : 1)
+    const bloecke = m === 'aufgabe' ? zustand.aufgabe.bloecke : zustand.bloecke
+    const sim = m === 'kreis' ? simuliereKreis(bloecke, zustand.regler, { dauer }) : simuliere(bloecke, { dauer })
+    zustand.sim = sim
+    const kw = m === 'kreis' ? null : kennwerte(sim, bloecke)
+
+    document.getElementById('tangente-zeile').hidden = m !== 'strecke'
+    document.getElementById('merken').hidden = m === 'aufgabe'
+    document.getElementById('legende').innerHTML = m === 'kreis'
+      ? '<span><i style="background:var(--kurve-ein)"></i>Sollwert w(t)</span><span><i style="background:var(--akzent)"></i>Regelgröße x(t)</span>'
+      : '<span><i style="background:var(--kurve-ein)"></i>Stellgröße y(t)</span><span><i style="background:var(--akzent)"></i>Regelgröße x(t)</span>'
+
+    const tangente = m === 'strecke' ? document.getElementById('tangente').checked : m === 'aufgabe' && zustand.aufgabe.loesung
+    diagramm(document.getElementById('dia'), {
+      sim, kw, tangente,
+      alte: m === 'aufgabe' ? [] : zustand.alte.filter((a) => a.modus === m).map((a) => a.sim),
+      yEinheit: m === 'kreis' ? 'w(t), x(t) in V' : 'y(t), x(t) in V',
+      cursor: zustand.cursor,
+      beiCursor: () => { const t = document.getElementById('mess'); if (t) t.innerHTML = messTabelle(sim, zustand.cursor) },
+    })
+
+    const spalte = document.getElementById('spalte')
+    if (m === 'aufgabe') { spalte.innerHTML = ablesungKarte(kw) + messKarte(sim); ablesungBinden(); return }
+
+    let oben
+    if (m === 'kreis') {
+      const k = kennwerteKreis(sim)
+      oben = `<section class="karte"><h2>Kennwerte</h2><div class="kacheln">
+        ${kachel('Überschwingen', zahl(k.ueber, 1), '%')}
+        ${kachel('Ausregelzeit', zahl(k.aus, 1), 's', 'Band ±5 %')}
+        ${kachel('Bleibende Abw.', zahl(k.bleibend, 3), 'V', 'w − x am Ende')}
+        ${kachel('Kp', zahl(zustand.regler.kp, 2), '', 'Tn = ' + zahl(zustand.regler.tn, 1) + ' s')}
+        </div><p class="hinweis">${k.ueber < 1 ? 'Läuft ohne nennenswertes Überschwingen auf den Sollwert.' : `Schwingt ${zahl(k.ueber, 0)} % über und steht nach ${zahl(k.aus, 1)} s.`}</p></section>`
+    } else if (kw.integrierend) {
+      oben = `<section class="karte"><h2>Kennwerte</h2><div class="kacheln">
+        ${kachel('Steigung', zahl(kw.m, 3), 'V/s')}
+        ${kachel('Ki', zahl(kw.ki, 3), '1/s', 'Steigung / Sprung')}
+        ${kachel('Verzugszeit Tu', zahl(kw.tu, 2), 's')}
+        ${kachel('Tg', '–', '', 'kein Endwert')}
+        </div><p class="hinweis">${kurzUrteil(kw)}</p></section>`
+    } else {
+      oben = `<section class="karte"><h2>Kennwerte</h2><div class="kacheln">
+        ${kachel('Ks', zahl(kw.ks, 2), '', 'Übertragungsbeiwert')}
+        ${kachel('Tu', zahl(kw.tu, 2), 's', kw.tt ? `davon Tt ${zahl(kw.tt, 1)} s` : 'Verzugszeit')}
+        ${kachel('Tg', kw.sprunghaft ? '–' : zahl(kw.tg, 2), kw.sprunghaft ? '' : 's', 'Ausgleichszeit')}
+        ${kachel('Tu / Tg', kw.sprunghaft ? '–' : zahl(kw.tu / kw.tg, 2), '', 'unter 0,1 gut regelbar')}
+        </div><p class="hinweis">${kurzUrteil(kw)}</p></section>`
+    }
+    const gemerkt = zustand.alte.filter((a) => a.modus === m)
+    spalte.innerHTML = oben + messKarte(sim) + (gemerkt.length ? `<section class="karte"><h2>Gemerkte Kurven</h2><dl class="werte">
+      ${gemerkt.map((a, i) => `<dt><span class="marke" style="background:var(--kurve-alt-${i === 0 ? 1 : 2})"></span>${a.name}</dt><dd style="font-size:12px">${a.text}</dd>`).join('')}</dl>
+      <button class="knopf leise" type="button" id="leeren" style="margin-top:8px">Alle entfernen</button></section>` : '')
+    document.getElementById('leeren')?.addEventListener('click', () => { zustand.alte = zustand.alte.filter((a) => a.modus !== m); rechnen() })
+  }
+
+  function ablesungFelder(kw) {
+    if (kw.integrierend) return [{ s: 'ki', bez: 'Ki', klein: 'Integrierbeiwert', einheit: '1/s', soll: kw.ki }]
+    if (kw.sprunghaft) return [{ s: 'ks', bez: 'Ks', klein: 'Übertragungsbeiwert', einheit: '', soll: kw.ks }]
+    return [
+      { s: 'ks', bez: 'Ks', klein: 'Übertragungsbeiwert', einheit: '', soll: kw.ks },
+      { s: 'tu', bez: 'Tu', klein: 'Verzugszeit', einheit: 's', soll: kw.tu },
+      { s: 'tg', bez: 'Tg', klein: 'Ausgleichszeit', einheit: 's', soll: kw.tg },
+    ]
+  }
+  const stimmt = (a, f) => Math.abs(parseFloat(String(a.eingabe[f.s] ?? '').replace(',', '.')) - f.soll) <= Math.max(0.1, 0.1 * Math.abs(f.soll))
+
+  function ablesungKarte(kw) {
+    const a = zustand.aufgabe
+    const felder = ablesungFelder(kw)
+    zustand.felder = felder
+    const richtig = felder.filter((f) => stimmt(a, f)).length
+    return `<section class="karte"><h2>Deine Ablesung</h2>
+      <form class="ablesung" id="form">
+        ${felder.map((f) => {
+          const k = a.geprueft ? (stimmt(a, f) ? 'gut' : 'schlecht') : ''
+          return `<div class="ablese-zeile">
+            <label for="e-${f.s}">${f.bez}<small>${f.klein}</small></label>
+            <span class="zahlfeld"><input id="e-${f.s}" inputmode="decimal" autocomplete="off" value="${a.eingabe[f.s] ?? ''}" data-s="${f.s}" class="${k}">${f.einheit ? `<span class="einheit">${f.einheit}</span>` : ''}</span>
+            ${a.geprueft ? `<span class="zeichen ${k}" aria-label="${k === 'gut' ? 'richtig' : 'falsch'}">${k === 'gut' ? ICON.haken : ICON.kreuz}</span>` : '<span></span>'}
+            ${a.loesung ? `<span class="loesung">richtig: ${zahl(f.soll, 2)}${f.einheit ? ' ' + f.einheit : ''}</span>` : ''}
+          </div>`
+        }).join('')}
+        ${a.geprueft ? `<p class="ergebnis">${richtig} von ${felder.length} richtig${richtig === felder.length ? '' : ', bis 10 % daneben zählt'}</p>` : '<p class="hinweis" style="margin:0">Bis 10 % daneben zählt als richtig</p>'}
+        <div class="knopfreihe">
+          <button class="knopf haupt" type="submit">Prüfen</button>
+          <button class="knopf" type="button" id="loesung">${a.loesung ? 'Lösung ausblenden' : 'Lösung zeigen'}</button>
+          <button class="knopf leise" type="button" id="neu">Neue Strecke</button>
+        </div>
+      </form></section>`
+  }
+
+  function ablesungBinden() {
+    const a = zustand.aufgabe
+    document.querySelectorAll('#form input[data-s]').forEach((i) => i.addEventListener('input', () => { a.eingabe[i.dataset.s] = i.value }))
+    document.getElementById('form').addEventListener('submit', (ev) => { ev.preventDefault(); a.geprueft = true; rechnen() })
+    document.getElementById('loesung').addEventListener('click', () => { a.loesung = !a.loesung; rechnen() })
+    document.getElementById('neu').addEventListener('click', () => { neueAufgabe(); rechnen() })
+  }
+
+  document.getElementById('tangente').addEventListener('change', rechnen)
+  document.getElementById('merken').addEventListener('click', (ev) => {
+    ev.stopPropagation()
+    const b = zustand.modus === 'kreis' ? zustand.regler : zustand.bloecke[zustand.bloecke.length - 1]
+    const nr = zustand.alte.filter((a) => a.modus === zustand.modus).length + 1
+    zustand.alte.unshift({ sim: zustand.sim, modus: zustand.modus, name: 'Lauf ' + nr, text: kurz(b) })
+    zustand.alte = zustand.alte.slice(0, 4)
+    rechnen()
+  })
+
+  function alles() { planZeichnen(); fensterZeichnen(); rechnen() }
+
+  // Direktlinks: #aufgabe, #kreis, #fenster (oeffnet den zweiten Block)
+  const sprung = location.hash.slice(1)
+  if (sprung === 'aufgabe' || sprung === 'kreis') {
+    zustand.modus = sprung
+    if (sprung === 'aufgabe') neueAufgabe()
+    document.querySelectorAll('#modus button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.modus === sprung)))
+  }
+  if (sprung === 'fenster') zustand.offen = 1
+  alles()
+  addEventListener('resize', () => { planZeichnen(); fensterZeichnen() })
+</script>
+</body>
+</html>
