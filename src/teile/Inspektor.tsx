@@ -1,0 +1,256 @@
+// Inspektor rechts: Gruppen wie in den Apple-Einstellungen.
+
+import { useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
+import type { Block, Blockart, Generator, Regler } from '../rechnen/modell'
+import { BLOCKARTEN, FELDER, SYMBOL } from '../rechnen/modell'
+import type { Auswertung, Kreisauswertung } from '../rechnen/auswertung'
+import type { Approximation, Verfahren } from '../rechnen/approximation'
+import type { Regel, Streckendaten } from '../rechnen/einstellregel'
+import { REGELN, alsRegler, auslegen, reglertyp, schwingversuch } from '../rechnen/einstellregel'
+import type { Simulation } from '../rechnen/simulation'
+import { wertBei } from '../rechnen/simulation'
+import type { Cursor } from './Diagramm'
+import Feld from './Feld'
+import Symbol, { ICON } from './Symbol'
+import { reglername } from './Wirkungsplan'
+import { zahl } from './formate'
+
+export function Titel({ children, rechts }: { children: ReactNode; rechts?: ReactNode }) {
+  return <div className="gruppe-titel"><span>{children}</span>{rechts}</div>
+}
+
+export function Zeile({ l, klein, w, einheit, klasse }: { l: ReactNode; klein?: ReactNode; w: ReactNode; einheit?: string; klasse?: string }) {
+  return (
+    <div className="zeile">
+      <span className="l">{l}{klein && <small>{klein}</small>}</span>
+      <span className={'w' + (klasse ? ' ' + klasse : '')}>{w}{einheit && <small>{einheit}</small>}</span>
+    </div>
+  )
+}
+
+export function Rechenweg({ zeilen, titel = 'Rechenweg' }: { zeilen: string[]; titel?: string }) {
+  return (
+    <details>
+      <summary>{titel}</summary>
+      <ol className="rechenweg">{zeilen.map((z, i) => <li key={i}>{z}</li>)}</ol>
+    </details>
+  )
+}
+
+const PALETTE: Blockart[] = ['P', 'PT1', 'PT2', 'PTn', 'PT2s', 'PTeTb', 'I', 'Tt']
+
+// ---------- Ausgewaehlter Block ----------
+interface BlockProps {
+  auswahl: string
+  setAuswahl: (a: string) => void
+  bloecke: Block[]
+  setBloecke: (b: Block[]) => void
+  generator: Generator
+  setGenerator: (g: Generator) => void
+  regler: Regler
+  setRegler: (r: Regler) => void
+  dauer: number
+  dauerManuell: boolean
+  setDauer: (d: number | null) => void
+}
+
+export function BlockGruppe(p: BlockProps) {
+  if (p.auswahl === 'gen') {
+    const g = p.generator
+    const setze = (k: keyof Generator) => (v: number) => p.setGenerator({ ...g, [k]: v })
+    return (
+      <>
+        <Titel>GENERATOR</Titel>
+        <div className="gruppe">
+          <Feld info={FELDER.amp} wert={g.amp} aendern={setze('amp')} />
+          <Feld info={FELDER.offset} wert={g.offset} aendern={setze('offset')} />
+          <Feld info={FELDER.td} wert={g.td} aendern={setze('td')} />
+          <Feld info={{ label: 'Simulation bis t', kurz: 't', min: 1, max: 2000, schritt: 1, einheit: 's' }} wert={p.dauer} aendern={(v) => p.setDauer(v)} ohneSchieber />
+        </div>
+        <p className="fuss">Springt bei TD von Offset auf Offset + Amplitude, wie der Generator in BORIS.{p.dauerManuell && <> <button className="knopf leise" type="button" onClick={() => p.setDauer(null)}>Zeit automatisch</button></>}</p>
+      </>
+    )
+  }
+  if (p.auswahl === 'regler') {
+    const r = p.regler
+    const setze = (k: keyof Regler) => (v: number | boolean) => p.setRegler({ ...r, [k]: v })
+    return (
+      <>
+        <Titel>{reglername(r).toUpperCase()}</Titel>
+        <div className="gruppe">
+          <div className="zeile">
+            <span className="l">Anteile</span>
+            <div className="seg klein" role="group" aria-label="Anteile">
+              {(['pAn', 'iAn', 'dAn'] as const).map((k, i) => (
+                <button key={k} type="button" aria-pressed={r[k]} onClick={() => setze(k)(!r[k])}>{['P', 'I', 'D'][i]}</button>
+              ))}
+            </div>
+          </div>
+          <Feld info={FELDER.kp} wert={r.kp} aendern={setze('kp')} />
+          {r.iAn && <Feld info={FELDER.tn} wert={r.tn} aendern={setze('tn')} />}
+          {r.dAn && <Feld info={FELDER.tv} wert={r.tv} aendern={setze('tv')} />}
+          {r.dAn && <Feld info={FELDER.tvz} wert={r.tvz} aendern={setze('tvz')} />}
+        </div>
+        <p className="fuss">KPR · (e + 1/TN · ∫e dt + TV · de/dt), jeder Anteil schaltbar wie im BORIS-Block PID.</p>
+      </>
+    )
+  }
+  const block = p.bloecke.find((b) => b.id === p.auswahl) ?? p.bloecke[0]
+  if (!block) return null
+  const info = BLOCKARTEN[block.art]
+  const aendere = (neu: Block) => p.setBloecke(p.bloecke.map((b) => (b.id === block.id ? neu : b)))
+  return (
+    <>
+      <Titel rechts={p.bloecke.length > 1 && (
+        <button className="knopf leise" type="button" onClick={() => { const rest = p.bloecke.filter((b) => b.id !== block.id); p.setBloecke(rest); p.setAuswahl(rest[0].id) }}>Entfernen</button>
+      )}>{info.name.toUpperCase()}</Titel>
+      <div className="gruppe">
+        <div className="zeile">
+          <Symbol pfad={info.pfad} />
+          <span className="l">Blockart</span>
+          <select value={block.art} aria-label="Blockart" onChange={(e) => { const art = e.target.value as Blockart; aendere({ id: block.id, art, ...BLOCKARTEN[art].start }) }}>
+            {PALETTE.map((a) => <option key={a} value={a}>{BLOCKARTEN[a].name}</option>)}
+          </select>
+        </div>
+        {info.felder.map((f) => (
+          <Feld key={f} info={FELDER[f]} wert={block[f] ?? 0} aendern={(v) => aendere({ ...block, [f]: f === 'n' ? Math.round(v) : v })} />
+        ))}
+      </div>
+      {block.art === 'PTeTb' && <p className="fuss">Wie der BORIS-Block P-TeTb: Die Strecke wird so gebaut, dass Tu = Te und Tg = Tb herauskommen.</p>}
+    </>
+  )
+}
+
+// ---------- Kennwerte der Strecke ----------
+export function StreckenKennwerte({ aw }: { aw: Auswertung }) {
+  return (
+    <>
+      <Titel>KENNWERTE · {aw.verfahren.toUpperCase()}</Titel>
+      <div className="gruppe">
+        {aw.werte.map((w) => (
+          <Zeile key={w.id} l={w.bez} klein={w.zusatz ? `${w.lang}, ${w.zusatz}` : w.lang} w={zahl(w.wert, w.stellen)} einheit={w.einheit} />
+        ))}
+        <Rechenweg zeilen={aw.rechenweg} />
+      </div>
+      <p className="fuss">{aw.urteil}</p>
+    </>
+  )
+}
+
+// ---------- Approximation ----------
+export function ApproxGruppe({ liste, gewaehlt, setGewaehlt }: { liste: Approximation[]; gewaehlt: Verfahren | null; setGewaehlt: (v: Verfahren | null) => void }) {
+  const aktiv = liste.find((a) => a.verfahren === gewaehlt)
+  return (
+    <>
+      <Titel>APPROXIMATION</Titel>
+      <div className="gruppe">
+        {liste.map((a) => {
+          const haupt = a.werte.filter((w) => ['t1', 't2', 'T', 'n', 'beta', 'tt', 'alpha'].includes(w.id)).slice(0, 3)
+          return (
+            <button key={a.verfahren} type="button" className="approx-zeile" aria-pressed={gewaehlt === a.verfahren} onClick={() => setGewaehlt(gewaehlt === a.verfahren ? null : a.verfahren)}>
+              <span className="l">{a.name}<small>{a.anwendbar ? a.bedingung : `nicht anwendbar: ${a.bedingung}`}</small></span>
+              <span className="w">{a.anwendbar ? haupt.map((w) => `${w.bez} ${zahl(w.wert, w.stellen)}${w.einheit ? ' ' + w.einheit : ''}`).join(' · ') : '–'}</span>
+            </button>
+          )
+        })}
+        {aktiv && <Rechenweg titel={`Rechenweg ${aktiv.name}`} zeilen={aktiv.rechenweg} />}
+      </div>
+      <p className="fuss">{aktiv ? 'Die Ersatzstrecke ist gestrichelt über die Kurve gelegt.' : 'Ein Verfahren antippen legt seine Ersatzstrecke gestrichelt über die Kurve.'}</p>
+    </>
+  )
+}
+
+// ---------- Einstellregel im Regelkreis ----------
+export function EinstellregelGruppe({ regler, setRegler, daten, bloecke }: { regler: Regler; setRegler: (r: Regler) => void; daten: Streckendaten; bloecke: Block[] }) {
+  const [regel, setRegel] = useState<Regel>('chr')
+  const [varianten, setVarianten] = useState<Record<string, string>>({})
+  const [dVorgabe, setD] = useState(1 / Math.SQRT2)
+  const info = REGELN.find((r) => r.id === regel)!
+  const typ = reglertyp(regler)
+  const krit = useMemo(() => (regel === 'zn' ? schwingversuch(bloecke) : null), [regel, bloecke])
+  const e = typ ? auslegen(regel, typ, varianten, daten, { kkrit: krit?.kkrit, tkrit: krit?.tkrit, dVorgabe }) : { fehler: 'Erst P-, I- oder D-Anteil wählen.' }
+  return (
+    <>
+      <Titel>EINSTELLREGEL · {typ ?? '–'}</Titel>
+      <div className="gruppe">
+        <div className="zeile">
+          <span className="l">Regel<small>{info.quelle}</small></span>
+          <select value={regel} onChange={(ev) => { setRegel(ev.target.value as Regel); setVarianten({}) }} aria-label="Einstellregel">
+            {REGELN.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </select>
+        </div>
+        {info.varianten.map((v) => (
+          <div className="zeile" key={v.id}>
+            <span className="l">{v.name}</span>
+            <select value={varianten[v.id] ?? v.optionen[0].id} onChange={(ev) => setVarianten({ ...varianten, [v.id]: ev.target.value })} aria-label={v.name}>
+              {v.optionen.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+          </div>
+        ))}
+        {regel === 'kompensation' && <Feld info={{ label: 'Dämpfung D (Vorgabe)', kurz: 'D', min: 0.3, max: 1.5, schritt: 0.01, einheit: '' }} wert={dVorgabe} aendern={setD} />}
+        {'fehler' in e
+          ? <div className="zeile"><span className="l" style={{ color: 'var(--label-2)' }}>{e.fehler}</span></div>
+          : <ol className="rechenweg" style={{ paddingTop: 10 }}>{e.formeln.map((f, i) => <li key={i}>{f}</li>)}</ol>}
+      </div>
+      <p className="fuss">{info.hinweis}. Der Reglertyp folgt den eingeschalteten Anteilen im Regler-Block.{!('fehler' in e) && e.zusatz ? ' ' + e.zusatz : ''}</p>
+      <div className="knopfreihe">
+        <button className="knopf haupt" type="button" disabled={'fehler' in e} onClick={() => { if (!('fehler' in e)) setRegler(alsRegler(e, regler)) }}>Übernehmen</button>
+      </div>
+    </>
+  )
+}
+
+export function KreisKennwerte({ k }: { k: Kreisauswertung }) {
+  return (
+    <>
+      <Titel>KENNWERTE · FÜHRUNGSSPRUNG</Titel>
+      <div className="gruppe">
+        <Zeile l="Überschwingen" klein="xm bezogen auf den Sprung" w={k.instabil ? '–' : zahl(k.ueberschwingen, 1)} einheit={k.instabil ? undefined : '%'} />
+        <Zeile l="Ausregelzeit" klein="Band ±5 %" w={k.instabil ? '–' : zahl(k.ausregelzeit, 1)} einheit={k.instabil ? undefined : 's'} />
+        <Zeile l="Bleibende Regeldifferenz" klein="w − x am Ende" w={k.instabil ? '–' : zahl(k.bleibend, 3)} einheit={k.instabil ? undefined : 'V'} />
+      </div>
+      <p className="fuss">{k.urteil}</p>
+    </>
+  )
+}
+
+export function MessungGruppe({ sim, cursor }: { sim: Simulation; cursor: Cursor }) {
+  const e = sim.geschlossen ? 'w' : 'y'
+  const x1 = wertBei(sim, sim.aus, cursor.t1), x2 = wertBei(sim, sim.aus, cursor.t2)
+  const y1 = wertBei(sim, sim.ein, cursor.t1), y2 = wertBei(sim, sim.ein, cursor.t2)
+  return (
+    <>
+      <Titel>MESSUNG</Titel>
+      <div className="gruppe">
+        <Zeile l="Cursor 1" klein={`${e} = ${zahl(y1, 3)} V · x = ${zahl(x1, 3)} V`} w={zahl(cursor.t1, 2)} einheit="s" />
+        <Zeile l="Cursor 2" klein={`${e} = ${zahl(y2, 3)} V · x = ${zahl(x2, 3)} V`} w={zahl(cursor.t2, 2)} einheit="s" />
+        <Zeile l="Differenz" klein={`Δ${e} = ${zahl(y2 - y1, 3)} V · Δx = ${zahl(x2 - x1, 3)} V`} w={zahl(cursor.t2 - cursor.t1, 2)} einheit="s" />
+      </div>
+      <p className="fuss">Cursor ziehen oder anwählen und mit den Pfeiltasten schieben. Bereich aufziehen zum Vergrößern.</p>
+    </>
+  )
+}
+
+export interface Gemerkt { id: number; sim: Simulation; name: string; text: string; an: boolean }
+
+export function GemerktGruppe({ liste, schalten, entfernen }: { liste: Gemerkt[]; schalten: (id: number) => void; entfernen: (id: number) => void }) {
+  if (!liste.length) return null
+  return (
+    <>
+      <Titel>GEMERKTE KURVEN</Titel>
+      <div className="gruppe">
+        {liste.map((g, i) => (
+          <div className="zeile" key={g.id}>
+            <input type="checkbox" checked={g.an} onChange={() => schalten(g.id)} aria-label={`${g.name} anzeigen`} style={{ accentColor: 'var(--blau)' }} />
+            <span className="marke" style={{ background: `var(--alt-${Math.min(i, 1) + 1})` }} />
+            <span className="l">{g.name}<small>{g.text}</small></span>
+            <button type="button" className="liste-knopf" onClick={() => entfernen(g.id)} aria-label={`${g.name} entfernen`}>{ICON.kreuz}</button>
+          </div>
+        ))}
+      </div>
+    </>
+  )
+}
+
+export { SYMBOL }

@@ -7,6 +7,7 @@
 
 import type { Block, Generator, Regler } from './modell'
 import { automatischeDauer } from './modell'
+import { ausrollen } from './ersatz'
 
 export interface Simulationsvorgabe {
   generator: Generator
@@ -31,6 +32,11 @@ export interface Simulation {
   geschlossen: boolean
   /** Rechnung ist weggelaufen und wurde abgebrochen */
   abgebrochen: boolean
+  /**
+   * Beharrungswert der Regelgroesse aus einer laengeren, unsichtbaren Weiterrechnung.
+   * Die Anzeige endet oft kurz vor dem Ziel; KPS aus ihrem letzten Punkt waere zu klein.
+   */
+  endwert: number
 }
 
 interface Zustand {
@@ -79,6 +85,7 @@ function beharrung(b: Block, z: Zustand, u0: number): number {
     case 'PT2s': z.y = k * u0; z.v = 0; return z.y
     case 'I': return z.y
     case 'Tt': z.puffer.fill(u0); return u0
+    default: return u0 // P-TeTb ist hier schon ausgerollt
   }
 }
 
@@ -129,6 +136,8 @@ function schritt(b: Block, z: Zustand, ein: number, dt: number): number {
       z.zeiger = (z.zeiger + 1) % z.puffer.length
       return aus
     }
+    default:
+      return ein // P-TeTb ist hier schon ausgerollt
   }
 }
 
@@ -163,9 +172,10 @@ function reglerAusgang(r: Regler, rz: Reglerzustand, e: number, dt: number): num
 }
 
 export function simuliere(v: Simulationsvorgabe): Simulation {
-  const { generator: g, bloecke, regler } = v
+  const { generator: g, regler } = v
+  const bloecke = ausrollen(v.bloecke)
   const geschlossen = regler !== null
-  const dauer = v.dauer && v.dauer > 0 ? v.dauer : automatischeDauer(bloecke, g, geschlossen)
+  const dauer = v.dauer && v.dauer > 0 ? v.dauer : automatischeDauer(v.bloecke, g, geschlossen)
   // Schrittweite so, dass der Sprungzeitpunkt genau auf das Raster faellt
   const roh = waehleSchrittweite(dauer, bloecke, regler)
   const dt = g.td > 0 ? g.td / Math.ceil(g.td / roh) : roh
@@ -213,7 +223,23 @@ export function simuliere(v: Simulationsvorgabe): Simulation {
     if (!Number.isFinite(x) || Math.abs(x) > 1e6) { abgebrochen = true; break }
   }
 
-  return { t, ein, stell, aus, dauer, dt, generator: g, geschlossen, abgebrochen }
+  // Weiterrechnen bis zur Ruhe (hoechstens dreimal so lang), nur fuer den Endwert
+  let endwert = x
+  if (!abgebrochen) {
+    const w = g.offset + g.amp
+    const extra = Math.min(3 * n, MAX_SCHRITTE)
+    let ruhig = 0
+    for (let i = 0; i < extra && ruhig < 200; i++) {
+      const u = geschlossen ? reglerAusgang(regler, rz, w - x, dt) : w
+      const neu = kette(bloecke, zustaende, u, dt)
+      ruhig = Math.abs(neu - x) < 1e-9 * Math.max(1, Math.abs(neu)) ? ruhig + 1 : 0
+      x = neu
+      if (!Number.isFinite(x) || Math.abs(x) > 1e6) break
+    }
+    endwert = Number.isFinite(x) ? x : aus[aus.length - 1]
+  }
+
+  return { t, ein, stell, aus, dauer, dt, generator: g, geschlossen, abgebrochen, endwert }
 }
 
 /** Linear interpolierter Wert einer Kurve zur Zeit t. */

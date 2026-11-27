@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Block, Generator, Regler } from './modell'
 import { neueId } from './modell'
 import { simuliere, wertBei } from './simulation'
-import { auswerten, auswertenKreis, ausGerade, methodeFuer, STREJC } from './auswertung'
-import { einstellen, reglertyp } from './einstellregel'
+import { auswerten, auswertenKreis, ausGerade, methodeFuer, N_TABELLE } from './auswertung'
+import { auslegen, reglertyp, streckendaten } from './einstellregel'
 import { neueAufgabe, stimmt, leseZahl } from './aufgabe'
 
 const g = (amp = 1, offset = 0, td = 2): Generator => ({ amp, offset, td })
@@ -27,7 +27,7 @@ describe('Simulation der offenen Strecke', () => {
     const sim = simuliere({ generator: g(1.5, 0.25, 2), bloecke: [b({ art: 'PT1', k: 2, t: 1 })], regler: null, dauer: 20 })
     expect(sim.aus[0]).toBeCloseTo(0.5, 6)
     const aw = auswerten(sim, [b({ art: 'PT1', k: 2, t: 1 })])
-    expect(aw.werte.find((w) => w.id === 'ks')!.wert).toBeCloseTo(2, 2)
+    expect(aw.werte.find((w) => w.id === 'kps')!.wert).toBeCloseTo(2, 2)
   })
 
   it('I-Glied steigt mit Amplitude / Ti', () => {
@@ -49,16 +49,15 @@ describe('Auswertung je Streckentyp', () => {
   it('P-T1: T am 63-%-Punkt', () => {
     const bl = [b({ art: 'PT1', k: 1.5, t: 4 })]
     const aw = auswerten(simuliere({ generator: g(), bloecke: bl, regler: null }), bl)
-    expect(aw.werte.find((w) => w.id === 'T')!.wert).toBeCloseTo(4, 1)
+    expect(aw.werte.find((w) => w.id === 't1')!.wert).toBeCloseTo(4, 1)
   })
 
   it('P-Tn mit n = 3: Tu/Tg wie bei Strejc, n und T werden erkannt', () => {
     const bl = [b({ art: 'PTn', k: 1, t: 2, n: 3 })]
     const aw = auswerten(simuliere({ generator: g(), bloecke: bl, regler: null }), bl)
     const q = aw.werte.find((w) => w.id === 'q')!.wert
-    expect(q).toBeGreaterThan(STREJC[2].tuTg * 0.95)
-    expect(q).toBeLessThan(STREJC[2].tuTg * 1.05)
-    expect(aw.urteil).toContain('n ≈ 3')
+    expect(q).toBeGreaterThan(N_TABELLE[1].tuTg * 0.95)
+    expect(q).toBeLessThan(N_TABELLE[1].tuTg * 1.05)
     // Tg = 3,695 * T
     expect(aw.werte.find((w) => w.id === 'tg')!.wert).toBeCloseTo(3.695 * 2, 0)
   })
@@ -71,20 +70,20 @@ describe('Auswertung je Streckentyp', () => {
     expect(tuMit - tuOhne).toBeCloseTo(1.5, 1)
   })
 
-  it('P-T2s: aus ü = 0,525 folgt D = 0,20 wie auf der Folie, T wird zurueckgerechnet', () => {
+  it('P-T2s: aus ü = 0,525 folgt D = 0,20 wie auf der Folie, omega0 = 1/T', () => {
     const bl = [b({ art: 'PT2s', k: 1.5, t: 0.5, d: 0.2 })]
     const aw = auswerten(simuliere({ generator: g(1.2, 0.2, 2), bloecke: bl, regler: null }), bl)
     const wert = (id: string) => aw.werte.find((w) => w.id === id)!.wert
     expect(wert('ue')).toBeCloseTo(0.527, 2)
     expect(wert('d')).toBeCloseTo(0.2, 2)
-    expect(wert('T')).toBeCloseTo(0.5, 2)
-    expect(wert('ks')).toBeCloseTo(1.5, 2)
+    expect(wert('w0')).toBeCloseTo(2, 1)
+    expect(wert('kps')).toBeCloseTo(1.5, 2)
   })
 
   it('I-T1: Ki aus der Steigung, T1 aus dem Versatz der Asymptote', () => {
     const bl = [b({ art: 'I', ti: 2 }), b({ art: 'PT1', k: 1, t: 3 })]
     const aw = auswerten(simuliere({ generator: g(), bloecke: bl, regler: null, dauer: 40 }), bl)
-    expect(aw.werte.find((w) => w.id === 'ki')!.wert).toBeCloseTo(0.5, 2)
+    expect(aw.werte.find((w) => w.id === 'kis')!.wert).toBeCloseTo(0.5, 2)
     expect(aw.werte.find((w) => w.id === 't1')!.wert).toBeCloseTo(3, 1)
   })
 
@@ -93,7 +92,7 @@ describe('Auswertung je Streckentyp', () => {
     const aw = auswerten(simuliere({ generator: g(), bloecke: bl, regler: null }), bl)
     const tang = aw.konstruktion.find((k) => k.art === 'gerade')!
     if (tang.art !== 'gerade') throw new Error()
-    const r = ausGerade('PTn', aw, 2, 1, { t: tang.t1, x: tang.x1 }, { t: tang.t2, x: tang.x2 })
+    const r = ausGerade('PTn', aw, { t: tang.t1, x: tang.x1 }, { t: tang.t2, x: tang.x2 })
     expect(r.tu).toBeCloseTo(aw.werte.find((w) => w.id === 'tu')!.wert, 6)
     expect(r.tg).toBeCloseTo(aw.werte.find((w) => w.id === 'tg')!.wert, 6)
   })
@@ -129,16 +128,20 @@ describe('Geschlossener Kreis', () => {
 })
 
 describe('Einstellregeln und Aufgabe', () => {
-  it('CHR aperiodisch PI: Kp = 0,35 Tg/(Ks Tu), Tn = 1,2 Tg', () => {
-    const e = einstellen('chr-0', 'PI', 2, 1, 10)!
-    expect(e.kp).toBeCloseTo(1.75, 6)
-    expect(e.tn).toBeCloseTo(12, 6)
+  it('CHR ohne Überschwingen, Führung, PI wie in der Formelsammlung: 0,34 · Tg/(KPS · Tu), TN = 1,2 · Tg', () => {
+    const bl = [b({ art: 'PTn', k: 2, t: 1, n: 3 })]
+    const d = streckendaten(bl, g())
+    const e = auslegen('chr', 'PI', { ueber: 'ohne', verhalten: 'fuehrung' }, d)
+    if ('fehler' in e) throw new Error(e.fehler)
+    expect(e.kp).toBeCloseTo((0.34 * d.tg) / (d.kps * d.tu), 6)
+    expect(e.tn).toBeCloseTo(1.2 * d.tg, 6)
   })
 
   it('Reglertyp folgt den eingeschalteten Anteilen', () => {
     expect(reglertyp(pi(1, 1))).toBe('PI')
     expect(reglertyp({ ...pi(1, 1), dAn: true })).toBe('PID')
     expect(reglertyp({ ...pi(1, 1), pAn: false })).toBe(null)
+    expect(reglertyp({ ...pi(1, 1), iAn: false, dAn: true })).toBe('PD')
   })
 
   it('Aufgaben sind fuer alle Typen auswertbar und pruefbar', () => {
@@ -168,9 +171,9 @@ describe('Sonderfaelle der Auswertung', () => {
     const bl = [b({ art: 'I', ti: 2 }), b({ art: 'PT1', k: 1, t: 1 })]
     const aw = auswerten(simuliere({ generator: g(1.5, 0.5, 2), bloecke: bl, regler: null, dauer: 30 }), bl)
     // td = 2 s: der Anlauf vor dem Sprung ist noch nicht ganz vorbei, deshalb nur grob
-    expect(Math.abs(aw.werte.find((w) => w.id === 'ki')!.wert - 0.5)).toBeLessThan(0.05)
+    expect(Math.abs(aw.werte.find((w) => w.id === 'kis')!.wert - 0.5)).toBeLessThan(0.05)
     const lang = auswerten(simuliere({ generator: g(1.5, 0.5, 10), bloecke: bl, regler: null, dauer: 40 }), bl)
-    expect(lang.werte.find((w) => w.id === 'ki')!.wert).toBeCloseTo(0.5, 2)
+    expect(lang.werte.find((w) => w.id === 'kis')!.wert).toBeCloseTo(0.5, 2)
     expect(lang.werte.find((w) => w.id === 't1')!.wert).toBeCloseTo(1, 1)
   })
 

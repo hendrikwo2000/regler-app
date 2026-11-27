@@ -31,6 +31,10 @@ interface Props {
   setZoom: (z: Zoom | null) => void
   yName: string
   beschreibung: string
+  /** Klausurstufe: Karoraster wie auf Papier, ohne Cursor und Zoom */
+  papier?: boolean
+  /** Ersatzstrecke einer Approximation, gestrichelt ueberlagert */
+  ersatz?: Simulation | null
 }
 
 function schoenerSchritt(bereich: number, anzahl: number): number {
@@ -85,7 +89,7 @@ export default function Diagramm(p: Props) {
   const yMin = Math.floor((lo - (p.zoom ? rand : 0)) / ySchritt) * ySchritt
   const yMax = Math.ceil((hi + rand) / ySchritt) * ySchritt
 
-  const ml = 48, mr = 16, mt = 22, mb = 48
+  const ml = 48, mr = 16, mt = 22, mb = p.papier ? 28 : 48
   const pw = Math.max(1, W - ml - mr), ph = Math.max(1, H - mt - mb)
   const sx = (t: number) => ml + ((t - tVon) / (tBis - tVon)) * pw
   const sy = (v: number) => mt + (1 - (v - yMin) / (yMax - yMin)) * ph
@@ -114,7 +118,7 @@ export default function Diagramm(p: Props) {
     const z = (e.target as Element).closest('[data-ziel]')?.getAttribute('data-ziel') as Ziel | null
     const { x, y } = lokal(e)
     if (z) setZiehe(z)
-    else if (x >= ml && x <= ml + pw && y >= mt && y <= mt + ph) { setZiehe('zoom'); setRahmen({ a: x, b: x }) }
+    else if (!p.papier && x >= ml && x <= ml + pw && y >= mt && y <= mt + ph) { setZiehe('zoom'); setRahmen({ a: x, b: x }) }
     else return
     try { svg.current!.setPointerCapture(e.pointerId) } catch { /* ohne Capture geht es auch */ }
   }
@@ -150,6 +154,13 @@ export default function Diagramm(p: Props) {
   for (let t = Math.ceil(tVon / tSchritt) * tSchritt; t <= tBis + tSchritt * 1e-6; t += tSchritt) tSchritte.push(t)
   const yStellen = nachkomma(ySchritt), tStellen = nachkomma(tSchritt)
   const massHoehe = mt + ph - 12
+
+  // Karopapier: fuenf kleine Kaestchen je Rasterschritt
+  const karo: JSX.Element[] = []
+  if (p.papier) {
+    for (let v = yMin; v <= yMax + 1e-9; v += ySchritt / 5) karo.push(<line key={'ky' + v} className="papier" x1={ml} x2={ml + pw} y1={sy(v)} y2={sy(v)} />)
+    for (let t = Math.ceil(tVon / tSchritt) * tSchritt - tSchritt; t <= tBis + 1e-9; t += tSchritt / 5) if (t >= tVon) karo.push(<line key={'kt' + t} className="papier" x1={sx(t)} x2={sx(t)} y1={mt} y2={mt + ph} />)
+  }
 
   const konstruktion = p.konstruktion.map((k, i) => {
     switch (k.art) {
@@ -209,22 +220,23 @@ export default function Diagramm(p: Props) {
       ref={svg} className="diagramm" role="img" aria-label={p.beschreibung}
       viewBox={`0 0 ${W || 1} ${H || 1}`}
       onPointerDown={runter} onPointerMove={bewegen} onPointerUp={hoch} onPointerCancel={hoch}
-      onDoubleClick={() => p.setZoom(null)}
+      onDoubleClick={() => { if (!p.papier) p.setZoom(null) }}
     >
       {W > 0 && (
         <>
           <defs>
             <clipPath id="flaeche"><rect x={ml} y={mt - 2} width={pw} height={ph + 4} /></clipPath>
           </defs>
+          {p.papier && karo}
           {ySchritte.map((v) => (
             <g key={'y' + v}>
-              <line className="gitter" x1={ml} x2={ml + pw} y1={sy(v)} y2={sy(v)} />
+              <line className={p.papier ? 'papier2' : 'gitter'} x1={ml} x2={ml + pw} y1={sy(v)} y2={sy(v)} />
               <text className="beschr" x={ml - 8} y={sy(v) + 4} textAnchor="end">{zahl(v, yStellen)}</text>
             </g>
           ))}
           {tSchritte.map((t) => (
             <g key={'t' + t}>
-              <line className="gitter" x1={sx(t)} x2={sx(t)} y1={mt} y2={mt + ph} />
+              <line className={p.papier ? 'papier2' : 'gitter'} x1={sx(t)} x2={sx(t)} y1={mt} y2={mt + ph} />
               <text className="beschr" x={sx(t)} y={mt + ph + 16} textAnchor="middle">{zahl(t, tStellen)}</text>
             </g>
           ))}
@@ -236,12 +248,13 @@ export default function Diagramm(p: Props) {
             {p.alte.map((a, i) => <path key={i} className={'k-alt-' + Math.min(i, 1)} d={pfad(a, a.aus)} />)}
             <path className="k-ein" d={pfad(sim, sim.ein)} />
             {p.zeigeStell && sim.stell && <path className="k-stell" d={pfad(sim, sim.stell)} />}
+            {p.ersatz && <path className="k-ersatz" d={pfad(p.ersatz, p.ersatz.aus)} />}
             {konstruktion}
             <path className="k-aus" d={pfad(sim, sim.aus)} />
             {eigene}
           </g>
 
-          {(['t1', 't2'] as const).map((k, i) => {
+          {!p.papier && (['t1', 't2'] as const).map((k, i) => {
             const t = p.cursor[k]
             if (t < tVon || t > tBis) return null
             const x = sx(t), y = sy(wertBei(sim, sim.aus, t))

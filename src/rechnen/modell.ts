@@ -1,7 +1,7 @@
 // Bausteine wie in WinFACT BORIS: Generator, Streckenbloecke, PID-Regler.
 // Reines TypeScript ohne React, damit es sich ohne Oberflaeche testen laesst.
 
-export type Blockart = 'P' | 'PT1' | 'PT2' | 'PTn' | 'PT2s' | 'I' | 'Tt'
+export type Blockart = 'P' | 'PT1' | 'PT2' | 'PTn' | 'PT2s' | 'PTeTb' | 'I' | 'Tt'
 
 /** Ein Streckenblock. Welche Werte gelten, steht in BLOCKARTEN[art].felder. */
 export interface Block {
@@ -22,6 +22,9 @@ export interface Block {
   ti?: number
   /** Totzeit */
   tt?: number
+  /** P-TeTb (BORIS): Verzugszeit Te = Tu und Ausgleichszeit Tb = Tg */
+  te?: number
+  tb?: number
 }
 
 /** Sprunggenerator wie in BORIS: springt bei TD von Offset auf Offset + Amplitude. */
@@ -43,7 +46,7 @@ export interface Regler {
   dAn: boolean
 }
 
-export type Feld = 'k' | 't' | 't1' | 't2' | 'n' | 'd' | 'ti' | 'tt'
+export type Feld = 'k' | 't' | 't1' | 't2' | 'n' | 'd' | 'ti' | 'tt' | 'te' | 'tb'
 export type Reglerfeld = 'kp' | 'tn' | 'tv' | 'tvz'
 export type Generatorfeld = 'amp' | 'offset' | 'td'
 
@@ -57,18 +60,20 @@ export interface Feldinfo {
 }
 
 export const FELDER: Record<Feld | Reglerfeld | Generatorfeld, Feldinfo> = {
-  k: { label: 'Verstärkung K', kurz: 'K', min: 0.1, max: 10, schritt: 0.1, einheit: '' },
+  k: { label: 'Proportionalbeiwert KP', kurz: 'KP', min: 0.1, max: 10, schritt: 0.1, einheit: '' },
   t: { label: 'Zeitkonstante T', kurz: 'T', min: 0.1, max: 60, schritt: 0.1, einheit: 's' },
   t1: { label: 'Zeitkonstante T1', kurz: 'T1', min: 0.1, max: 60, schritt: 0.1, einheit: 's' },
   t2: { label: 'Zeitkonstante T2', kurz: 'T2', min: 0.1, max: 60, schritt: 0.1, einheit: 's' },
   n: { label: 'Anzahl n', kurz: 'n', min: 1, max: 8, schritt: 1, einheit: '' },
-  d: { label: 'Dämpfung D', kurz: 'D', min: 0.05, max: 0.95, schritt: 0.05, einheit: '' },
-  ti: { label: 'Integrierzeit Ti', kurz: 'Ti', min: 0.1, max: 60, schritt: 0.1, einheit: 's' },
+  d: { label: 'Dämpfungsfaktor D', kurz: 'D', min: 0.05, max: 0.95, schritt: 0.05, einheit: '' },
+  ti: { label: 'Integrierzeit TIS', kurz: 'TIS', min: 0.1, max: 60, schritt: 0.1, einheit: 's' },
   tt: { label: 'Totzeit Tt', kurz: 'Tt', min: 0.1, max: 30, schritt: 0.1, einheit: 's' },
-  kp: { label: 'Proportionalbeiwert Kp', kurz: 'Kp', min: 0.01, max: 20, schritt: 0.01, einheit: '' },
-  tn: { label: 'Nachstellzeit Tn', kurz: 'Tn', min: 0.1, max: 100, schritt: 0.1, einheit: 's' },
-  tv: { label: 'Vorhaltzeit Tv', kurz: 'Tv', min: 0, max: 30, schritt: 0.1, einheit: 's' },
-  tvz: { label: 'Verzögerungszeit Tvz', kurz: 'Tvz', min: 0.01, max: 5, schritt: 0.01, einheit: 's' },
+  te: { label: 'Verzugszeit Te (Tu)', kurz: 'Te', min: 0.05, max: 60, schritt: 0.05, einheit: 's' },
+  tb: { label: 'Ausgleichszeit Tb (Tg)', kurz: 'Tb', min: 0.1, max: 200, schritt: 0.1, einheit: 's' },
+  kp: { label: 'Proportionalbeiwert KPR', kurz: 'KPR', min: 0.01, max: 20, schritt: 0.01, einheit: '' },
+  tn: { label: 'Nachstellzeit TN', kurz: 'TN', min: 0.1, max: 200, schritt: 0.1, einheit: 's' },
+  tv: { label: 'Vorhaltezeit TV', kurz: 'TV', min: 0, max: 30, schritt: 0.1, einheit: 's' },
+  tvz: { label: 'Verzögerungszeit TVz', kurz: 'TVz', min: 0.01, max: 5, schritt: 0.01, einheit: 's' },
   amp: { label: 'Amplitude', kurz: 'Amplitude', min: -10, max: 10, schritt: 0.05, einheit: 'V' },
   offset: { label: 'Offset', kurz: 'Offset', min: -10, max: 10, schritt: 0.05, einheit: 'V' },
   td: { label: 'Verzugszeit TD', kurz: 'TD', min: 0, max: 100, schritt: 0.5, einheit: 's' },
@@ -89,6 +94,7 @@ export const BLOCKARTEN: Record<Blockart, Blockinfo> = {
   PT2: { name: 'P-T2', pfad: 'M4 16C9 16 10 5 25 5', felder: ['k', 't1', 't2'], start: { k: 1, t1: 2, t2: 1 } },
   PTn: { name: 'P-Tn', pfad: 'M4 16C11 16 11 5 25 5', felder: ['k', 't', 'n'], start: { k: 1, t: 2, n: 3 } },
   PT2s: { name: 'P-T2s', pfad: 'M4 16C8 15 9 1 13 3S18 7 25 6', felder: ['k', 't', 'd'], start: { k: 1, t: 1, d: 0.3 } },
+  PTeTb: { name: 'P-TeTb', pfad: 'M4 16C11 16 12 5 25 5', felder: ['k', 'te', 'tb'], start: { k: 1, te: 1, tb: 10 } },
   I: { name: 'I', pfad: 'M4 16L25 4', felder: ['ti'], start: { ti: 5 } },
   Tt: { name: 'Totzeit', pfad: 'M4 16H14V5H25', felder: ['tt'], start: { tt: 1 } },
 }
@@ -104,20 +110,24 @@ export interface Vorlage {
   /** kurze Beschreibung fuer die Auswahl */
   text: string
   bloecke: Omit<Block, 'id'>[]
+  /** Generator wie in der BORIS-Datei */
+  generator: Generator
 }
 
 /** Die Streckentypen aus LF08. */
+/** Die Streckentypen aus LF08, Werte wie in den BORIS-Dateien des Unterrichts. */
 export const VORLAGEN: Record<string, Vorlage> = {
-  P: { name: 'P-Strecke', text: 'Antwortet sofort im festen Verhältnis', bloecke: [{ art: 'P', k: 2 }] },
-  PT1: { name: 'P-T1-Strecke', text: 'Steigt sofort an und nähert sich dem Endwert', bloecke: [{ art: 'PT1', k: 2, t: 3 }] },
-  PTn: { name: 'P-Tn-Strecke', text: 'Mehrere Speicher in Reihe, S-förmiger Anstieg', bloecke: [{ art: 'PTn', k: 2, t: 2, n: 3 }] },
+  P: { name: 'P-Strecke', text: 'Antwortet sofort im festen Verhältnis', bloecke: [{ art: 'P', k: 2.5 }], generator: { amp: 1, offset: 0, td: 2 } },
+  PT1: { name: 'P-T1-Strecke', text: 'Steigt sofort an und nähert sich dem Endwert', bloecke: [{ art: 'PT1', k: 2, t: 3 }], generator: { amp: 1, offset: 0, td: 2 } },
+  PTn: { name: 'P-Tn-Strecke', text: 'Mehrere Speicher in Reihe, S-förmiger Anstieg', bloecke: [{ art: 'PTeTb', k: 2, te: 1, tb: 10 }], generator: { amp: 1, offset: 0, td: 0 } },
   PTnTt: {
     name: 'P-Tn-Tt-Strecke',
     text: 'Wie P-Tn, zusätzlich mit Totzeit',
-    bloecke: [{ art: 'PTn', k: 2, t: 2, n: 3 }, { art: 'Tt', tt: 1.5 }],
+    bloecke: [{ art: 'Tt', tt: 1 }, { art: 'PTeTb', k: 2, te: 1, tb: 10 }],
+    generator: { amp: 1, offset: 0, td: 0 },
   },
-  PT2s: { name: 'P-T2s-Strecke', text: 'Schwingt über, bevor sie sich beruhigt', bloecke: [{ art: 'PT2s', k: 1.5, t: 0.5, d: 0.2 }] },
-  IT1: { name: 'I-T1-Strecke', text: 'Wächst ohne Endwert immer weiter', bloecke: [{ art: 'I', ti: 1 }, { art: 'PT1', k: 1, t: 2 }] },
+  PT2s: { name: 'P-T2s-Strecke', text: 'Schwingt über, bevor sie sich beruhigt', bloecke: [{ art: 'PT2s', k: 1.5, t: 0.5, d: 0.2 }], generator: { amp: 1.2, offset: 0.2, td: 2 } },
+  IT1: { name: 'I-T1-Strecke', text: 'Wächst ohne Endwert immer weiter', bloecke: [{ art: 'PT1', k: 1, t: 1 }, { art: 'I', ti: 1 }], generator: { amp: 1, offset: 0, td: 0 } },
 }
 
 export const START_GENERATOR: Generator = { amp: 1, offset: 0, td: 2 }
@@ -158,6 +168,8 @@ export function zeitskala(bloecke: Block[]): number {
       case 'PT2s': s += (b.t ?? 0) / Math.max(0.05, b.d ?? 1); break
       case 'I': s += (b.ti ?? 0) * 0.2; break
       case 'Tt': s += b.tt ?? 0; break
+      // P-TeTb: Tg entspricht grob der Summe der Zeitkonstanten
+      case 'PTeTb': s += (b.te ?? 0) + 0.6 * (b.tb ?? 0); break
     }
   }
   return Math.max(s, 0.5)
@@ -174,6 +186,7 @@ export function glatt(wert: number): number {
 export function automatischeDauer(bloecke: Block[], generator: Generator, geschlossen: boolean): number {
   const integrierend = bloecke.some((b) => b.art === 'I')
   const s = zeitskala(bloecke)
-  const nachSprung = integrierend ? 4 * s : (geschlossen ? 10 : 5) * s
+  // I-Strecken brauchen Zeit, bis die Antwort auf der Asymptote liegt (T1 sonst zu klein)
+  const nachSprung = integrierend ? Math.max(10 * s, 8) : (geschlossen ? 8 : 4) * s
   return glatt(generator.td + Math.max(nachSprung, 2))
 }
