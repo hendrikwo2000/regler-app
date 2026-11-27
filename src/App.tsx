@@ -1,489 +1,258 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import Abschnitt from './teile/Abschnitt'
-import Begrenzungsfeld from './teile/Begrenzungsfeld'
-import Beispielwahl from './teile/Beispielwahl'
+import { useEffect, useMemo, useState } from 'react'
+import type { Block, Generator, Regler } from './rechnen/modell'
+import { START_GENERATOR, START_REGLER, VORLAGEN, automatischeDauer, bloeckeAus } from './rechnen/modell'
+import { simuliere } from './rechnen/simulation'
+import type { Simulation } from './rechnen/simulation'
+import { auswerten, auswertenKreis, ausGerade } from './rechnen/auswertung'
+import { einstellen } from './rechnen/einstellregel'
+import type { Aufgabe } from './rechnen/aufgabe'
+import { neueAufgabe } from './rechnen/aufgabe'
 import Diagramm from './teile/Diagramm'
-import Digitalfeld from './teile/Digitalfeld'
-import type { Anzeigeschalter } from './teile/Diagramm'
-import Kennwerttafel from './teile/Kennwerttafel'
-import Kurvenvergleich from './teile/Kurvenvergleich'
-import Reglerfeld from './teile/Reglerfeld'
-import Stoerungsfeld from './teile/Stoerungsfeld'
-import Streckenliste from './teile/Streckenliste'
-import Vorschlagsfeld from './teile/Vorschlagsfeld'
-import { useAbschnitte } from './teile/abschnitte'
-import { LUEFTERSTEUERUNG, bloeckeVon } from './teile/beispiele'
-import type { Beispiel } from './teile/beispiele'
-import { berechneKennwerte } from './rechnen/kennwerte'
-import { beurteile } from './rechnen/beurteilung'
-import { LUEFTER_SCHRITT } from './rechnen/abtastregler'
-import { simuliere, waehleDauer } from './rechnen/kreis'
-import { zeigtTvN } from './rechnen/regler'
-import type { Wendetangente } from './rechnen/einstellregeln'
-import type {
-  Begrenzung,
-  ReglerParameter,
-  Schrittreglervorgabe,
-  Stoergroesse,
-  Streckenblock,
-} from './rechnen/typen'
-import { exportiereCsv, exportierePng, exportiereSvg } from './export'
-import { knapp } from './teile/formate'
-import { MAX_SNAPSHOTS } from './teile/snapshot'
-import type { Snapshot } from './teile/snapshot'
+import type { Cursor, Gerade, Zoom } from './teile/Diagramm'
+import Wirkungsplan, { kurztext } from './teile/Wirkungsplan'
+import type { Modus } from './teile/Wirkungsplan'
+import { Ablesung, GemerkteKurven, Kreiskennwerte, Messung, Streckenkennwerte } from './teile/Seitenspalte'
+import type { Gemerkt } from './teile/Seitenspalte'
+import { ICON } from './teile/Symbol'
+import { themaLesen, themaSetzen } from './teile/thema'
+import type { Thema } from './teile/thema'
+import { zahl } from './teile/formate'
 
-type Thema = 'automatisch' | 'hell' | 'dunkel'
+const START_VORLAGE = 'PTnTt'
 
-const START_STRECKE: Streckenblock[] = [
-  { id: 'b1', art: 'PT1', k: 1, t1: 1 },
-  { id: 'b2', art: 'PT1', k: 1, t1: 1 },
-  { id: 'b3', art: 'PT1', k: 1, t1: 1 },
-]
+/** Direktlinks: #aufgabe und #kreis oeffnen gleich die passende Ansicht */
+function startModus(): Modus {
+  const h = typeof location === 'undefined' ? '' : location.hash.slice(1)
+  return h === 'aufgabe' || h === 'kreis' ? h : 'strecke'
+}
 
-const START_REGLER: ReglerParameter = { typ: 'PI', kp: 1, tn: 3, tv: 0.5, n: 10 }
+interface Aufgabenstand {
+  aufgabe: Aufgabe
+  eingaben: Record<string, string>
+  geprueft: boolean
+  loesung: boolean
+  gerade: Gerade | null
+}
 
-/** Voreinstellung des Schrittreglers: die Werte aus dem ESP32-Code. */
-const START_SCHRITTREGLER: Schrittreglervorgabe = {
-  ...LUEFTER_SCHRITT,
-  takt: 0.06,
-  startwert: 0,
+/** Ks, Tu, Tg der offenen Strecke, wenn sie per Wendetangente auswertbar ist. */
+function kennwerteOffen(generator: Generator, bloecke: Block[]): { ks: number; tu: number; tg: number } | null {
+  const offen = auswerten(simuliere({ generator, bloecke, regler: null }), bloecke)
+  if (offen.methode !== 'PTn') return null
+  const w = (id: string) => offen.werte.find((k) => k.id === id)?.wert ?? NaN
+  return { ks: w('ks'), tu: w('tu'), tg: w('tg') }
+}
+
+/** PI-Regler nach CHR aperiodisch, damit der erste Blick auf den Regelkreis nicht gleich instabil ist. */
+function vorbelegterRegler(generator: Generator, bloecke: Block[]): Regler {
+  const w = kennwerteOffen(generator, bloecke)
+  const e = w && einstellen('chr-0', 'PI', w.ks, w.tu, w.tg)
+  return e ? { ...START_REGLER, kp: Math.round(e.kp * 100) / 100, tn: Math.round((e.tn ?? 5) * 10) / 10 } : START_REGLER
+}
+
+function startCursor(dauer: number, td: number): Cursor {
+  const rest = dauer - td
+  return { t1: Math.round((td + rest * 0.15) * 10) / 10, t2: Math.round((td + rest * 0.5) * 10) / 10 }
+}
+
+/** Startlage der eigenen Geraden: sichtbar, aber bewusst nicht auf der Loesung. */
+function startGerade(sim: Simulation, x0: number, xE: number): Gerade {
+  const td = sim.generator.td, rest = sim.dauer - td
+  return { p1: { t: td + rest * 0.1, x: x0 + 0.15 * (xE - x0) }, p2: { t: td + rest * 0.45, x: x0 + 0.85 * (xE - x0) } }
 }
 
 export default function App() {
-  const [strecke, setStrecke] = useState<Streckenblock[]>(START_STRECKE)
-  const [regler, setRegler] = useState<ReglerParameter>(START_REGLER)
-  const [sollwert, setSollwert] = useState(1)
-  const [toleranz, setToleranz] = useState(0.05)
-  const [begrenzung, setBegrenzung] = useState<Begrenzung>({ aktiv: false, uMin: 0, uMax: 10 })
-  const [stoerung, setStoerung] = useState<Stoergroesse>(() => ({
-    dz: 0,
-    tz: waehleDauer(START_STRECKE, START_REGLER, true) / 2,
-  }))
-  const [schrittregler, setSchrittregler] = useState<Schrittreglervorgabe>(START_SCHRITTREGLER)
-  const [tangente, setTangente] = useState<Wendetangente | null>(null)
-  const [snapshots, setSnapshots] = useState<Snapshot[]>([])
-  const [dauerText, setDauerText] = useState('')
-  const [thema, setThema] = useState<Thema>('automatisch')
-  const [systemDunkel, setSystemDunkel] = useState(
-    () => typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches,
-  )
-  const [schalter, setSchalter] = useState<Anzeigeschalter>({
-    stellgroesse: false,
-    regelabweichung: false,
-    offeneAntwort: false,
-    toleranzband: true,
-    marken: true,
-  })
+  const [modus, setModus] = useState<Modus>(startModus)
+  const [vorlage, setVorlageRoh] = useState(START_VORLAGE)
+  const [bloecke, setBloecke] = useState<Block[]>(() => bloeckeAus(VORLAGEN[START_VORLAGE]))
+  const [generator, setGenerator] = useState<Generator>(START_GENERATOR)
+  const [regler, setRegler] = useState<Regler>(() => (startModus() === 'kreis' ? vorbelegterRegler(START_GENERATOR, bloeckeAus(VORLAGEN[START_VORLAGE])) : START_REGLER))
+  const [dauerManuell, setDauerManuell] = useState<number | null>(null)
+  const [zoom, setZoom] = useState<Zoom | null>(null)
+  const [konstruktionAn, setKonstruktionAn] = useState(true)
+  const [stellAn, setStellAn] = useState(false)
+  const [gemerkt, setGemerkt] = useState<Gemerkt[]>([])
+  const [aufgabe, setAufgabe] = useState<Aufgabenstand | null>(() => (startModus() === 'aufgabe' ? { aufgabe: neueAufgabe(START_VORLAGE), eingaben: {}, geprueft: false, loesung: false, gerade: null } : null))
+  const [thema, setThema] = useState<Thema>(themaLesen)
+  // Beim ersten Wechsel in den Regelkreis wird der Regler einmal nach CHR vorbelegt
+  const [reglerVorbelegt, setReglerVorbelegt] = useState(() => startModus() === 'kreis')
 
-  const { zustand: offen, schalte: schalteAbschnitt, oeffne: oeffneAbschnitt } = useAbschnitte()
+  const neueAufgabeStand = (v: string): Aufgabenstand => ({ aufgabe: neueAufgabe(v), eingaben: {}, geprueft: false, loesung: false, gerade: null })
 
-  const exportSvg = useRef<SVGSVGElement>(null)
-
-  useEffect(() => {
-    if (typeof matchMedia !== 'function') return
-    const abfrage = matchMedia('(prefers-color-scheme: dark)')
-    const merke = (e: MediaQueryListEvent) => setSystemDunkel(e.matches)
-    abfrage.addEventListener('change', merke)
-    return () => abfrage.removeEventListener('change', merke)
-  }, [])
-
-  const dunkel = thema === 'automatisch' ? systemDunkel : thema === 'dunkel'
-
-  useEffect(() => {
-    document.documentElement.dataset.thema = dunkel ? 'dunkel' : 'hell'
-  }, [dunkel])
-
-  // Eine geaenderte Strecke macht eine frueher ermittelte Wendetangente ungueltig.
-  useEffect(() => setTangente(null), [strecke])
-
-  // Tv und N ohne sichtbares Feld einzustellen ist unmoeglich - also geht die
-  // Feineinstellung von selbst auf, sobald ein Reglertyp sie ueberhaupt nutzt.
-  useEffect(() => {
-    if (zeigtTvN(regler.typ)) oeffneAbschnitt('feineinstellung')
-  }, [regler.typ, oeffneAbschnitt])
-
-  const manuelleDauer = (() => {
-    const wert = Number(dauerText.replace(',', '.'))
-    return dauerText.trim() !== '' && Number.isFinite(wert) && wert > 0 ? wert : undefined
-  })()
-
-  const ergebnis = useMemo(
-    () =>
-      simuliere({
-        strecke,
-        regler,
-        sollwert,
-        geschlossen: true,
-        dauer: manuelleDauer,
-        begrenzung,
-        stoerung,
-        schrittregler,
-      }),
-    [strecke, regler, sollwert, manuelleDauer, begrenzung, stoerung, schrittregler],
-  )
-
-  const offeneAntwort = useMemo(
-    () =>
-      schalter.offeneAntwort
-        ? simuliere({ strecke, regler, sollwert, geschlossen: false, dauer: manuelleDauer })
-        : null,
-    [strecke, regler, sollwert, manuelleDauer, schalter.offeneAntwort],
-  )
-
-  const kennwerte = useMemo(
-    () =>
-      berechneKennwerte(
-        ergebnis.t,
-        ergebnis.y,
-        sollwert,
-        toleranz,
-        ergebnis.endwert,
-        ergebnis.itae,
-        ergebnis.uMax,
-        ergebnis.saettigungsAnteil,
-      ),
-    [ergebnis, sollwert, toleranz],
-  )
-
-  const urteil = useMemo(
-    () =>
-      beurteile(
-        kennwerte,
-        ergebnis,
-        begrenzung,
-        regler.typ === 'Schritt' ? schrittregler : undefined,
-      ),
-    [kennwerte, ergebnis, begrenzung, regler.typ, schrittregler],
-  )
-
-  // Tu und Tg sind Zeiten und damit sprunghoehenunabhaengig; die Hoehen der
-  // Tangente muessen aber zum tatsaechlichen Sprung passen.
-  const tangenteSkaliert = useMemo<Wendetangente | null>(
-    () =>
-      tangente
-        ? {
-            ...tangente,
-            steigung: tangente.steigung * sollwert,
-            yWende: tangente.yWende * sollwert,
-            yEnd: tangente.yEnd * sollwert,
-          }
-        : null,
-    [tangente, sollwert],
-  )
-
-  const diagrammDaten = {
-    ergebnis,
-    kennwerte,
-    offen: offeneAntwort,
-    tangente: tangenteSkaliert,
-    schalter,
-    begrenzung,
-    stoerung,
-    snapshots,
+  const setVorlage = (v: string) => {
+    setVorlageRoh(v)
+    setBloecke(bloeckeAus(VORLAGEN[v]))
+    setDauerManuell(null)
+    setZoom(null)
+    setGemerkt([])
+    if (modus === 'aufgabe') setAufgabe(neueAufgabeStand(v))
   }
 
-  const schalte = (feld: keyof Anzeigeschalter) =>
-    setSchalter((alt) => ({ ...alt, [feld]: !alt[feld] }))
-
-  const snapshotZaehler = useRef(0)
-  const snapshotHinzu = () => {
-    if (snapshots.length >= MAX_SNAPSHOTS) return
-    const id = `s${Date.now().toString(36)}${(snapshotZaehler.current++).toString(36)}`
-    setSnapshots((alt) => [...alt, { id, t: ergebnis.t, y: ergebnis.y, regler, kennwerte }])
-  }
-  const snapshotEntfernen = (id: string) => setSnapshots((alt) => alt.filter((s) => s.id !== id))
-
-  /**
-   * Beispiel laden. Stoergroesse, Begrenzung und Snapshots gehen dabei
-   * zurueck auf null - sonst traegt man Einstellungen aus einem ganz anderen
-   * System mit und wundert sich ueber die Kurve.
-   */
-  const ladeBeispiel = (beispiel: Beispiel) => {
-    const neueStrecke = bloeckeVon(beispiel)
-    setStrecke(neueStrecke)
-    setRegler(beispiel.regler)
-    setSollwert(beispiel.sollwert)
-    setBegrenzung({ aktiv: false, uMin: 0, uMax: 10 })
-    setStoerung({ dz: 0, tz: waehleDauer(neueStrecke, beispiel.regler, true) / 2 })
-    setSnapshots([])
-    setDauerText('')
-  }
-
-  /**
-   * Hendriks ESP32-Lueftersteuerung in einem Zug: Strecke, Regler, Sollwert,
-   * Stellbereich und Schrittwerte. Ohne das muessten acht Zahlen von Hand
-   * eingetragen werden, bevor man ueberhaupt etwas sieht.
-   */
-  const ladeLueftersteuerung = () => {
-    const neueStrecke = LUEFTERSTEUERUNG.strecke()
-    setStrecke(neueStrecke)
-    setRegler({ ...regler, typ: 'Schritt' })
-    setSollwert(LUEFTERSTEUERUNG.sollwert)
-    setBegrenzung({ ...LUEFTERSTEUERUNG.begrenzung })
-    setSchrittregler(START_SCHRITTREGLER)
-    setStoerung({ dz: 0, tz: 3 })
-    setSnapshots([])
-    setDauerText('')
-    oeffneAbschnitt('begrenzung')
-  }
-
-  const [exportFehler, setExportFehler] = useState<string | null>(null)
-
-  const png = async () => {
-    setExportFehler(null)
-    try {
-      if (exportSvg.current) await exportierePng(exportSvg.current)
-    } catch (fehler) {
-      setExportFehler(fehler instanceof Error ? fehler.message : 'Der PNG-Export ist fehlgeschlagen.')
+  const wechsleModus = (m: Modus) => {
+    if (m === 'kreis' && !reglerVorbelegt) {
+      setReglerVorbelegt(true)
+      setRegler(vorbelegterRegler(generator, bloecke))
     }
+    setModus(m)
+    history.replaceState(null, '', m === 'strecke' ? location.pathname : '#' + m)
+    setZoom(null)
+    if (m === 'aufgabe' && (!aufgabe || aufgabe.aufgabe.vorlage !== vorlage)) setAufgabe(neueAufgabeStand(vorlage))
   }
 
-  const stoerungStand = stoerung.dz === 0 ? 'aus' : `Δz = ${knapp(stoerung.dz)} ab ${knapp(stoerung.tz)} s`
-  const begrenzungStand = begrenzung.aktiv
-    ? `${knapp(begrenzung.uMin)} bis ${knapp(begrenzung.uMax)}`
-    : 'aus'
-  const vergleichStand =
-    snapshots.length === 0 ? 'keine' : `${snapshots.length} von ${MAX_SNAPSHOTS}`
+  // ---------- Rechnen ----------
+  const kreis = modus === 'kreis'
+  const imAufgabe = modus === 'aufgabe' && aufgabe
+  const aktBloecke = imAufgabe ? aufgabe.aufgabe.bloecke : bloecke
+  const aktGenerator = imAufgabe ? aufgabe.aufgabe.generator : generator
+  const dauer = !imAufgabe && dauerManuell ? dauerManuell : automatischeDauer(aktBloecke, aktGenerator, kreis)
+
+  const sim = useMemo(
+    () => simuliere({ generator: aktGenerator, bloecke: aktBloecke, regler: kreis ? regler : null, dauer }),
+    [aktGenerator, aktBloecke, kreis, regler, dauer],
+  )
+  const aw = useMemo(() => (kreis ? null : auswerten(sim, aktBloecke)), [kreis, sim, aktBloecke])
+  const kaw = useMemo(() => (kreis ? auswertenKreis(sim) : null), [kreis, sim])
+
+  // Ks, Tu, Tg der offenen Strecke fuer die Einstellregel im Regelkreis
+  const streckenwerte = useMemo(() => (kreis ? kennwerteOffen(generator, bloecke) : null), [kreis, generator, bloecke])
+
+  const [cursor, setCursor] = useState<Cursor>(() => startCursor(dauer, aktGenerator.td))
+  // Cursor neu setzen bei neuer Ansicht oder Strecke, sonst nur zurueckholen, wenn sie aus dem Bild fallen
+  const aufgabenId = imAufgabe ? aufgabe.aufgabe : null
+  useEffect(() => { setCursor(startCursor(dauer, aktGenerator.td)) }, [modus, vorlage, aufgabenId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setCursor((c) => (c.t1 > dauer || c.t2 > dauer ? startCursor(dauer, aktGenerator.td) : c)) }, [dauer, aktGenerator.td])
+
+  useEffect(() => { themaSetzen(thema) }, [thema])
+
+  // ---------- Aufgabe ----------
+  const geradeMoeglich = !!aw && (aw.methode === 'PTn' || aw.methode === 'IT')
+  const ausDerGeraden = imAufgabe && aw && aufgabe.gerade
+    ? ausGerade(aw.methode, aw, aktGenerator.td, aktGenerator.amp, aufgabe.gerade.p1, aufgabe.gerade.p2)
+    : {}
+  const aendereAufgabe = (teil: Partial<Aufgabenstand>) => setAufgabe((a) => (a ? { ...a, ...teil } : a))
+
+  // ---------- Diagramm ----------
+  let konstruktion = aw?.konstruktion ?? kaw?.konstruktion ?? []
+  if (modus === 'aufgabe' && !aufgabe?.loesung) konstruktion = []
+  if (modus !== 'aufgabe' && !konstruktionAn) konstruktion = []
+  const alte = modus === 'aufgabe' ? [] : gemerkt.filter((g) => g.an && g.sim.geschlossen === kreis).map((g) => g.sim)
+  const gemerktSichtbar = gemerkt.filter((g) => g.sim.geschlossen === kreis)
+
+  const merken = () => {
+    const text = kreis
+      ? [regler.pAn ? `Kp ${zahl(regler.kp, 2)}` : '', regler.iAn ? `Tn ${zahl(regler.tn, 1)} s` : '', regler.dAn ? `Tv ${zahl(regler.tv, 1)} s` : ''].filter(Boolean).join(' · ')
+      : bloecke.map(kurztext).join(' → ')
+    setGemerkt((g) => [{ id: Date.now(), sim, name: `Lauf ${g.length + 1}`, text, an: true }, ...g].slice(0, 4))
+  }
+
+  const titelLegende = kreis ? ['Sollwert w(t)', 'Regelgröße x(t)'] : ['Stellgröße y(t)', 'Regelgröße x(t)']
 
   return (
-    <div className="seite">
-      <header>
-        <div>
-          <h1>Regelkreis-Simulator</h1>
-          <p className="leise">
-            Regelstrecke und PID-Regler einstellen, Sprungantwort und Kennwerte sofort sehen.
-          </p>
-        </div>
-        <Beispielwahl onBeispiel={ladeBeispiel} />
-        <div className="themawahl" role="group" aria-label="Darstellung">
-          {(['automatisch', 'hell', 'dunkel'] as Thema[]).map((wahl) => (
-            <button
-              key={wahl}
-              type="button"
-              className={thema === wahl ? 'aktiv' : ''}
-              aria-pressed={thema === wahl}
-              onClick={() => setThema(wahl)}
-            >
-              {wahl === 'automatisch' ? 'auto' : wahl}
+    <>
+      <header className="kopf">
+        <h1>Regelstrecke</h1>
+        <div className="seg" role="group" aria-label="Ansicht">
+          {(['strecke', 'aufgabe', 'kreis'] as const).map((m) => (
+            <button key={m} type="button" aria-pressed={modus === m} onClick={() => wechsleModus(m)}>
+              {{ strecke: 'Strecke', aufgabe: 'Aufgabe', kreis: 'Regelkreis' }[m]}
             </button>
           ))}
         </div>
+        <div className="rechts">
+          {modus !== 'aufgabe' && (
+            <button className="knopf merken" type="button" onClick={merken}>{ICON.merken}<span className="text">Kurve merken</span></button>
+          )}
+          <div className="thema" role="group" aria-label="Darstellung">
+            {(['auto', 'hell', 'dunkel'] as const).map((t) => (
+              <button key={t} type="button" aria-pressed={thema === t} onClick={() => setThema(t)} title={{ auto: 'Wie das System', hell: 'Hell', dunkel: 'Dunkel' }[t]} aria-label={{ auto: 'Wie das System', hell: 'Hell', dunkel: 'Dunkel' }[t]}>
+                {ICON[t]}
+              </button>
+            ))}
+          </div>
+        </div>
       </header>
 
-      <main>
-        <aside className="einstellungen">
-          <section>
-            <h2>Regelstrecke</h2>
-            <p className="leise">Bloecke wirken in Reihe: der Ausgang eines Blocks ist der Eingang des naechsten.</p>
-            <Streckenliste bloecke={strecke} onBloecke={setStrecke} />
-          </section>
+      <main className="seite">
+        <Wirkungsplan
+          modus={modus} vorlage={vorlage} setVorlage={setVorlage}
+          bloecke={bloecke} setBloecke={setBloecke}
+          generator={generator} setGenerator={setGenerator}
+          regler={regler} setRegler={setRegler}
+          dauer={dauer} dauerManuell={dauerManuell !== null} setDauer={setDauerManuell}
+          streckenwerte={streckenwerte}
+        />
 
-          <section>
-            <h2>Regler</h2>
-            <Reglerfeld
-              regler={regler}
-              onRegler={setRegler}
-              sollwert={sollwert}
-              onSollwert={setSollwert}
-              feineinstellungOffen={offen.feineinstellung}
-              onFeineinstellung={() => schalteAbschnitt('feineinstellung')}
-            />
-          </section>
-
-          <Abschnitt
-            titel="Stoergroesse"
-            stand={stoerungStand}
-            offen={offen.stoerung}
-            onSchalten={() => schalteAbschnitt('stoerung')}
-          >
-            <Stoerungsfeld stoerung={stoerung} onStoerung={setStoerung} />
-          </Abschnitt>
-
-          <Abschnitt
-            titel="Stellgroessenbegrenzung"
-            stand={begrenzungStand}
-            offen={offen.begrenzung}
-            onSchalten={() => schalteAbschnitt('begrenzung')}
-          >
-            <Begrenzungsfeld begrenzung={begrenzung} onBegrenzung={setBegrenzung} />
-          </Abschnitt>
-
-          <Abschnitt
-            titel="Digitaler Regler"
-            stand={regler.typ === 'Schritt' ? `Takt ${knapp(schrittregler.takt)} s` : 'stetig'}
-            offen={offen.digital}
-            onSchalten={() => schalteAbschnitt('digital')}
-          >
-            <Digitalfeld
-              schrittregler={schrittregler}
-              onSchrittregler={setSchrittregler}
-              aktiv={regler.typ === 'Schritt'}
-              onLueftersteuerung={ladeLueftersteuerung}
-            />
-          </Abschnitt>
-
-          <Abschnitt
-            titel="Einstellregel anwenden"
-            offen={offen.einstellregeln}
-            onSchalten={() => schalteAbschnitt('einstellregeln')}
-          >
-            <Vorschlagsfeld
-              strecke={strecke}
-              regler={regler}
-              onRegler={setRegler}
-              onTangente={setTangente}
-            />
-          </Abschnitt>
-        </aside>
-
-        <section className="anzeige">
-          <div className="diagramm-rahmen">
-            <Diagramm {...diagrammDaten} dunkel={dunkel} />
-          </div>
-
-          <p className="beurteilung" role="status">
-            {urteil}
-          </p>
-
-          <div className="schalterreihe">
-            <label>
-              <input
-                type="checkbox"
-                checked={schalter.stellgroesse}
-                onChange={() => schalte('stellgroesse')}
-              />
-              Stellgroesse u(t)
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={schalter.regelabweichung}
-                onChange={() => schalte('regelabweichung')}
-              />
-              Regelabweichung e(t)
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={schalter.offeneAntwort}
-                onChange={() => schalte('offeneAntwort')}
-              />
-              Strecke ohne Regler
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={schalter.toleranzband}
-                onChange={() => schalte('toleranzband')}
-              />
-              Toleranzband
-            </label>
-            <label>
-              <input type="checkbox" checked={schalter.marken} onChange={() => schalte('marken')} />
-              Kennwert-Marken
-            </label>
-            <label className="dauerfeld">
-              Dauer
-              <input
-                type="text"
-                inputMode="decimal"
-                placeholder="automatisch"
-                value={dauerText}
-                onChange={(e) => setDauerText(e.target.value)}
-              />
-              s
-              {dauerText !== '' && (
-                <button type="button" onClick={() => setDauerText('')}>
-                  auto
-                </button>
-              )}
-            </label>
-          </div>
-
-          {ergebnis.hinweise.map((hinweis) => (
-            <p className="warnung" key={hinweis}>
-              {hinweis}
-            </p>
-          ))}
-
-          <Kennwerttafel
-            kennwerte={kennwerte}
-            sollwert={sollwert}
-            toleranz={toleranz}
-            onToleranz={setToleranz}
-            instabil={ergebnis.instabil}
-            begrenzungAktiv={begrenzung.aktiv}
-            weitereOffen={offen.weitereKennwerte}
-            onWeitere={() => schalteAbschnitt('weitereKennwerte')}
-          />
-
-          <Abschnitt
-            titel="Kurven vergleichen"
-            stand={vergleichStand}
-            offen={offen.vergleich}
-            onSchalten={() => schalteAbschnitt('vergleich')}
-          >
-            <Kurvenvergleich
-              snapshots={snapshots}
-              onSnapshotHinzu={snapshotHinzu}
-              onSnapshotEntfernen={snapshotEntfernen}
-              aktuelleKennwerte={kennwerte}
-            />
-          </Abschnitt>
-
-          <Abschnitt titel="Export" offen={offen.export} onSchalten={() => schalteAbschnitt('export')}>
-            <div className="export">
-              <div className="knopfreihe">
-                <button type="button" onClick={png}>
-                  Diagramm als PNG
-                </button>
-                <button
-                  type="button"
-                  onClick={() => exportSvg.current && exportiereSvg(exportSvg.current)}
-                >
-                  Diagramm als SVG
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    exportiereCsv(
-                      ergebnis,
-                      kennwerte,
-                      regler,
-                      strecke,
-                      begrenzung,
-                      stoerung,
-                      snapshots,
-                      'sprungantwort.csv',
-                      regler.typ === 'Schritt' ? schrittregler : undefined,
-                    )
-                  }
-                >
-                  Kennwerte und Daten als CSV
-                </button>
+        <div className="raster">
+          <section className="karte diagramm-karte" aria-label="Sprungantwort">
+            <div className="diagramm-kopf">
+              <div className="legende">
+                <span><i style={{ background: 'var(--kurve-ein)' }} />{titelLegende[0]}</span>
+                <span><i style={{ background: 'var(--akzent)' }} />{titelLegende[1]}</span>
               </div>
-              <p className="leise">
-                Bilder werden immer auf weissem Grund gespeichert. Die CSV enthaelt{' '}
-                {ergebnis.t.length.toLocaleString('de-DE')} Wertepaare mit Semikolon als Trenner und
-                Komma als Dezimalzeichen. Schrittweite der Rechnung: {knapp(ergebnis.schrittweite)} s.
-              </p>
-              {exportFehler && <p className="warnung">{exportFehler}</p>}
+              <div className="rechts">
+                {kreis && (
+                  <label className="schalter-zeile"><input type="checkbox" className="schalter" checked={stellAn} onChange={(e) => setStellAn(e.target.checked)} /> Stellgröße y(t)</label>
+                )}
+                {modus !== 'aufgabe' && (
+                  <label className="schalter-zeile"><input type="checkbox" className="schalter" checked={konstruktionAn} onChange={(e) => setKonstruktionAn(e.target.checked)} /> {kreis ? 'Toleranzband' : aw?.verfahren ?? 'Konstruktion'}</label>
+                )}
+              </div>
             </div>
-          </Abschnitt>
-        </section>
+            <Diagramm
+              sim={sim} alte={alte} konstruktion={konstruktion} zeigeStell={kreis && stellAn}
+              cursor={cursor} setCursor={setCursor}
+              gerade={imAufgabe ? aufgabe.gerade : null}
+              setGerade={(g) => aendereAufgabe({ gerade: g })}
+              hilfen={!aw ? [] : aw.methode === 'IT' ? aw.konstruktion.slice(0, 1) : [
+                { art: 'hilfslinie', t1: 0, x1: aw.x0, t2: sim.dauer, x2: aw.x0 },
+                { art: 'hilfslinie', t1: 0, x1: aw.xEnde, t2: sim.dauer, x2: aw.xEnde },
+              ]}
+              zoom={zoom} setZoom={setZoom}
+              yName={kreis ? 'w(t), x(t) in V' : 'y(t), x(t) in V'}
+              beschreibung={kreis ? 'Führungssprungantwort des Regelkreises' : 'Sprungantwort der Strecke'}
+            />
+            <div className="diagramm-fuss">
+              <span>{zoom ? `Ausschnitt ${zahl(zoom.von, 1)} bis ${zahl(zoom.bis, 1)} s` : 'Bereich aufziehen zum Vergrößern'}</span>
+              {zoom && <button className="knopf leise" type="button" onClick={() => setZoom(null)}>Ganze Kurve</button>}
+            </div>
+          </section>
+
+          <aside className="seitenspalte">
+            {imAufgabe && aw && (
+              <Ablesung
+                aw={aw}
+                eingaben={aufgabe.eingaben}
+                setEingabe={(id, w) => aendereAufgabe({ eingaben: { ...aufgabe.eingaben, [id]: w } })}
+                geprueft={aufgabe.geprueft} pruefen={() => aendereAufgabe({ geprueft: true })}
+                loesung={aufgabe.loesung} setLoesung={(l) => aendereAufgabe({ loesung: l })}
+                neu={() => { setAufgabe(neueAufgabeStand(vorlage)); setZoom(null) }}
+                geradeMoeglich={geradeMoeglich}
+                geradeAn={!!aufgabe.gerade}
+                setGeradeAn={(an) => aendereAufgabe({ gerade: an ? startGerade(sim, aw.x0, aw.xEnde) : null })}
+                ausGerade={ausDerGeraden}
+                uebernehmen={() => {
+                  const neu = { ...aufgabe.eingaben }
+                  const f = aw.werte
+                  for (const [id, v] of Object.entries(ausDerGeraden)) {
+                    const k = f.find((w) => w.id === id)
+                    if (k?.abfrage) neu[id] = zahl(v, k.stellen)
+                  }
+                  aendereAufgabe({ eingaben: neu, geprueft: false })
+                }}
+              />
+            )}
+            {modus === 'strecke' && aw && <Streckenkennwerte aw={aw} />}
+            {kreis && kaw && <Kreiskennwerte k={kaw} kp={regler.pAn ? zahl(regler.kp, 2) : '–'} tn={regler.iAn ? `Tn = ${zahl(regler.tn, 1)} s` : 'ohne I-Anteil'} />}
+            <Messung sim={sim} cursor={cursor} />
+            {modus !== 'aufgabe' && (
+              <GemerkteKurven
+                liste={gemerktSichtbar}
+                schalten={(id) => setGemerkt((g) => g.map((x) => (x.id === id ? { ...x, an: !x.an } : x)))}
+                entfernen={(id) => setGemerkt((g) => g.filter((x) => x.id !== id))}
+              />
+            )}
+          </aside>
+        </div>
       </main>
-
-      {/* Nur fuer den Export: dieselbe Zeichnung in hell, ohne Fadenkreuz. */}
-      <div className="nur-export" aria-hidden="true">
-        <Diagramm {...diagrammDaten} dunkel={false} fuerExport svgRef={exportSvg} />
-      </div>
-
-      <footer>
-        <p className="leise">
-          Runge-Kutta 4. Ordnung mit fester Schrittweite, abgeleitet aus der kleinsten Zeitkonstante
-          des Systems. Totzeiten laufen ueber einen Ringpuffer, nicht ueber eine Naeherung.
-        </p>
-      </footer>
-    </div>
+    </>
   )
 }

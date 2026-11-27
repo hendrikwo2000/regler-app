@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest'
+import type { Block, Generator, Regler } from './modell'
+import { neueId } from './modell'
+import { simuliere, wertBei } from './simulation'
+import { auswerten, auswertenKreis, ausGerade, methodeFuer, STREJC } from './auswertung'
+import { einstellen, reglertyp } from './einstellregel'
+import { neueAufgabe, stimmt, leseZahl } from './aufgabe'
+
+const g = (amp = 1, offset = 0, td = 2): Generator => ({ amp, offset, td })
+const b = (x: Omit<Block, 'id'>): Block => ({ id: neueId(), ...x })
+const pi = (kp: number, tn: number): Regler => ({ kp, tn, tv: 0, tvz: 0.1, pAn: true, iAn: true, dAn: false })
+
+describe('Simulation der offenen Strecke', () => {
+  it('P-T1 erreicht nach einer Zeitkonstante 63,2 % des Endwerts', () => {
+    const sim = simuliere({ generator: g(), bloecke: [b({ art: 'PT1', k: 2, t: 3 })], regler: null, dauer: 40 })
+    expect(wertBei(sim, sim.aus, 2 + 3)).toBeCloseTo(2 * (1 - Math.exp(-1)), 3)
+    expect(sim.aus[sim.aus.length - 1]).toBeCloseTo(2, 3)
+  })
+
+  it('Totzeit verschiebt exakt um Tt', () => {
+    const sim = simuliere({ generator: g(), bloecke: [b({ art: 'Tt', tt: 1.5 })], regler: null, dauer: 10 })
+    expect(wertBei(sim, sim.aus, 3.45)).toBe(0)
+    expect(wertBei(sim, sim.aus, 3.6)).toBe(1)
+  })
+
+  it('Offset: Strecke startet im Beharrungszustand, Ks bleibt K', () => {
+    const sim = simuliere({ generator: g(1.5, 0.25, 2), bloecke: [b({ art: 'PT1', k: 2, t: 1 })], regler: null, dauer: 20 })
+    expect(sim.aus[0]).toBeCloseTo(0.5, 6)
+    const aw = auswerten(sim, [b({ art: 'PT1', k: 2, t: 1 })])
+    expect(aw.werte.find((w) => w.id === 'ks')!.wert).toBeCloseTo(2, 2)
+  })
+
+  it('I-Glied steigt mit Amplitude / Ti', () => {
+    const sim = simuliere({ generator: g(2), bloecke: [b({ art: 'I', ti: 4 })], regler: null, dauer: 10 })
+    expect(wertBei(sim, sim.aus, 6) - wertBei(sim, sim.aus, 4)).toBeCloseTo(1, 3)
+  })
+})
+
+describe('Auswertung je Streckentyp', () => {
+  it('waehlt das Verfahren nach dem Aufbau', () => {
+    expect(methodeFuer([b({ art: 'P', k: 1 })])).toBe('P')
+    expect(methodeFuer([b({ art: 'PT1', k: 1, t: 1 }), b({ art: 'Tt', tt: 1 })])).toBe('PT1')
+    expect(methodeFuer([b({ art: 'PTn', k: 1, t: 1, n: 3 })])).toBe('PTn')
+    expect(methodeFuer([b({ art: 'PT2s', k: 1, t: 1, d: 0.3 })])).toBe('PT2s')
+    expect(methodeFuer([b({ art: 'PT2s', k: 1, t: 1, d: 1.2 })])).toBe('PTn')
+    expect(methodeFuer([b({ art: 'I', ti: 1 }), b({ art: 'PT1', k: 1, t: 1 })])).toBe('IT')
+  })
+
+  it('P-T1: T am 63-%-Punkt', () => {
+    const bl = [b({ art: 'PT1', k: 1.5, t: 4 })]
+    const aw = auswerten(simuliere({ generator: g(), bloecke: bl, regler: null }), bl)
+    expect(aw.werte.find((w) => w.id === 'T')!.wert).toBeCloseTo(4, 1)
+  })
+
+  it('P-Tn mit n = 3: Tu/Tg wie bei Strejc, n und T werden erkannt', () => {
+    const bl = [b({ art: 'PTn', k: 1, t: 2, n: 3 })]
+    const aw = auswerten(simuliere({ generator: g(), bloecke: bl, regler: null }), bl)
+    const q = aw.werte.find((w) => w.id === 'q')!.wert
+    expect(q).toBeGreaterThan(STREJC[2].tuTg * 0.95)
+    expect(q).toBeLessThan(STREJC[2].tuTg * 1.05)
+    expect(aw.urteil).toContain('n ≈ 3')
+    // Tg = 3,695 * T
+    expect(aw.werte.find((w) => w.id === 'tg')!.wert).toBeCloseTo(3.695 * 2, 0)
+  })
+
+  it('P-Tn-Tt: Totzeit steckt in Tu', () => {
+    const ohne = [b({ art: 'PTn', k: 1, t: 2, n: 3 })]
+    const mit = [...ohne, b({ art: 'Tt', tt: 1.5 })]
+    const tuOhne = auswerten(simuliere({ generator: g(), bloecke: ohne, regler: null, dauer: 40 }), ohne).werte.find((w) => w.id === 'tu')!.wert
+    const tuMit = auswerten(simuliere({ generator: g(), bloecke: mit, regler: null, dauer: 40 }), mit).werte.find((w) => w.id === 'tu')!.wert
+    expect(tuMit - tuOhne).toBeCloseTo(1.5, 1)
+  })
+
+  it('P-T2s: aus ü = 0,525 folgt D = 0,20 wie auf der Folie, T wird zurueckgerechnet', () => {
+    const bl = [b({ art: 'PT2s', k: 1.5, t: 0.5, d: 0.2 })]
+    const aw = auswerten(simuliere({ generator: g(1.2, 0.2, 2), bloecke: bl, regler: null }), bl)
+    const wert = (id: string) => aw.werte.find((w) => w.id === id)!.wert
+    expect(wert('ue')).toBeCloseTo(0.527, 2)
+    expect(wert('d')).toBeCloseTo(0.2, 2)
+    expect(wert('T')).toBeCloseTo(0.5, 2)
+    expect(wert('ks')).toBeCloseTo(1.5, 2)
+  })
+
+  it('I-T1: Ki aus der Steigung, T1 aus dem Versatz der Asymptote', () => {
+    const bl = [b({ art: 'I', ti: 2 }), b({ art: 'PT1', k: 1, t: 3 })]
+    const aw = auswerten(simuliere({ generator: g(), bloecke: bl, regler: null, dauer: 40 }), bl)
+    expect(aw.werte.find((w) => w.id === 'ki')!.wert).toBeCloseTo(0.5, 2)
+    expect(aw.werte.find((w) => w.id === 't1')!.wert).toBeCloseTo(3, 1)
+  })
+
+  it('eigene Gerade durch die echte Tangente ergibt die echten Tu und Tg', () => {
+    const bl = [b({ art: 'PTn', k: 1, t: 2, n: 3 })]
+    const aw = auswerten(simuliere({ generator: g(), bloecke: bl, regler: null }), bl)
+    const tang = aw.konstruktion.find((k) => k.art === 'gerade')!
+    if (tang.art !== 'gerade') throw new Error()
+    const r = ausGerade('PTn', aw, 2, 1, { t: tang.t1, x: tang.x1 }, { t: tang.t2, x: tang.x2 })
+    expect(r.tu).toBeCloseTo(aw.werte.find((w) => w.id === 'tu')!.wert, 6)
+    expect(r.tg).toBeCloseTo(aw.werte.find((w) => w.id === 'tg')!.wert, 6)
+  })
+})
+
+describe('Geschlossener Kreis', () => {
+  const pt1 = [b({ art: 'PT1', k: 1, t: 1 })]
+
+  it('P-Regler laesst eine bleibende Abweichung von 1/(1 + Kp*Ks)', () => {
+    const r: Regler = { ...pi(1, 1), iAn: false }
+    const sim = simuliere({ generator: g(), bloecke: pt1, regler: r, dauer: 20 })
+    expect(sim.aus[sim.aus.length - 1]).toBeCloseTo(0.5, 3)
+    expect(auswertenKreis(sim).bleibend).toBeCloseTo(0.5, 3)
+  })
+
+  it('PI-Regler regelt die Abweichung aus', () => {
+    const sim = simuliere({ generator: g(), bloecke: pt1, regler: pi(1, 1), dauer: 30 })
+    expect(auswertenKreis(sim).bleibend).toBeCloseTo(0, 3)
+  })
+
+  it('drei gleiche P-T1: stabil unter Kkrit = 8, instabil darueber', () => {
+    const drei = [b({ art: 'PTn', k: 1, t: 1, n: 3 })]
+    const p = (kp: number): Regler => ({ ...pi(kp, 1), iAn: false })
+    expect(auswertenKreis(simuliere({ generator: g(), bloecke: drei, regler: p(6), dauer: 60 })).instabil).toBe(false)
+    expect(auswertenKreis(simuliere({ generator: g(), bloecke: drei, regler: p(10), dauer: 60 })).instabil).toBe(true)
+  })
+
+  it('mit Offset steht der Kreis vor dem Sprung ruhig auf dem Sollwert', () => {
+    const sim = simuliere({ generator: g(1, 0.5, 2), bloecke: pt1, regler: pi(1, 1), dauer: 30 })
+    expect(sim.aus[0]).toBeCloseTo(0.5, 3)
+    expect(wertBei(sim, sim.aus, 1.9)).toBeCloseTo(0.5, 3)
+  })
+})
+
+describe('Einstellregeln und Aufgabe', () => {
+  it('CHR aperiodisch PI: Kp = 0,35 Tg/(Ks Tu), Tn = 1,2 Tg', () => {
+    const e = einstellen('chr-0', 'PI', 2, 1, 10)!
+    expect(e.kp).toBeCloseTo(1.75, 6)
+    expect(e.tn).toBeCloseTo(12, 6)
+  })
+
+  it('Reglertyp folgt den eingeschalteten Anteilen', () => {
+    expect(reglertyp(pi(1, 1))).toBe('PI')
+    expect(reglertyp({ ...pi(1, 1), dAn: true })).toBe('PID')
+    expect(reglertyp({ ...pi(1, 1), pAn: false })).toBe(null)
+  })
+
+  it('Aufgaben sind fuer alle Typen auswertbar und pruefbar', () => {
+    let s = 1
+    const zufall = () => { s = (s * 16807) % 2147483647; return s / 2147483647 }
+    for (const v of ['P', 'PT1', 'PTn', 'PTnTt', 'PT2s', 'IT1']) {
+      for (let i = 0; i < 5; i++) {
+        const a = neueAufgabe(v, zufall)
+        const aw = auswerten(simuliere({ generator: a.generator, bloecke: a.bloecke, regler: null }), a.bloecke)
+        for (const k of aw.werte.filter((w) => w.abfrage)) {
+          expect(Number.isFinite(k.wert), `${v} ${k.id}`).toBe(true)
+          expect(stimmt(k, String(k.wert).replace('.', ','))).toBe(true)
+        }
+      }
+    }
+  })
+
+  it('liest Komma und Punkt', () => {
+    expect(leseZahl('2,5')).toBe(2.5)
+    expect(leseZahl(' 2.5 ')).toBe(2.5)
+    expect(leseZahl('')).toBeNaN()
+  })
+})
+
+describe('Sonderfaelle der Auswertung', () => {
+  it('I-T1 mit Offset: Steigung vor dem Sprung zaehlt nicht in Ki', () => {
+    const bl = [b({ art: 'I', ti: 2 }), b({ art: 'PT1', k: 1, t: 1 })]
+    const aw = auswerten(simuliere({ generator: g(1.5, 0.5, 2), bloecke: bl, regler: null, dauer: 30 }), bl)
+    // td = 2 s: der Anlauf vor dem Sprung ist noch nicht ganz vorbei, deshalb nur grob
+    expect(Math.abs(aw.werte.find((w) => w.id === 'ki')!.wert - 0.5)).toBeLessThan(0.05)
+    const lang = auswerten(simuliere({ generator: g(1.5, 0.5, 10), bloecke: bl, regler: null, dauer: 40 }), bl)
+    expect(lang.werte.find((w) => w.id === 'ki')!.wert).toBeCloseTo(0.5, 2)
+    expect(lang.werte.find((w) => w.id === 't1')!.wert).toBeCloseTo(1, 1)
+  })
+
+  it('P-T2s ohne Ueberschwingen faellt auf die Wendetangente zurueck', () => {
+    const bl = [b({ art: 'PTn', k: 1, t: 3, n: 3 }), b({ art: 'PT2s', k: 1, t: 0.3, d: 0.6 })]
+    expect(auswerten(simuliere({ generator: g(), bloecke: bl, regler: null }), bl).methode).toBe('PTn')
+  })
+})

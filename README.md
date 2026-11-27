@@ -1,170 +1,50 @@
-# Regelkreis-Simulator
+# Regelstrecke
 
-Regelstrecke (PT1, PT2, Totzeit, beliebig verkettet) und Regler (P, I, D, PI, PD,
-PID) einstellen, Sprungantwort des geschlossenen Kreises samt Kennwerten live
-sehen, Diagramm und Daten exportieren. Reines Frontend, kein Backend, keine
-Datenspeicherung.
+Regelstrecken simulieren und aus der Sprungantwort identifizieren, so wie in
+LF08 mit WinFACT BORIS: Strecke aus Blöcken aufbauen, Sprungantwort ansehen,
+Kennwerte mit dem passenden Verfahren ablesen, das Ablesen üben und danach den
+Regler einstellen.
 
-Live: **regler-app.pages.dev**, geplant unter **regler.it-wolf.org**
+Live: https://regler-app.pages.dev
 
 ## Bedienung
 
-Alles reagiert live - kein "Berechnen"-Knopf noetig. Sobald ein Schieber, ein
-Zahlenfeld oder ein Reglertyp geaendert wird, rechnet die Simulation neu und
-Diagramm sowie Kennwerte-Tafel aktualisieren sich sofort.
+Oben drei Ansichten:
 
-**Am schnellsten faengt man mit einem Beispiel an** (Knoepfe oben im Kopf):
+| Ansicht | Wofür |
+|---|---|
+| **Strecke** | Wirkungsplan aufbauen und die offene Sprungantwort auswerten |
+| **Aufgabe** | eine verdeckte Strecke des gewählten Typs ablesen und prüfen lassen |
+| **Regelkreis** | dieselbe Strecke mit PID-Regler, Führungssprung, Einstellregeln |
 
-| Beispiel | Strecke | Regler | Wozu |
-|---|---|---|---|
-| Heizung | PT1 (K=2; T1=120 s) + Totzeit 20 s | PI, Kp=1, Tn=60 s | traege Strecke mit Verzugszeit; auf P umschalten zeigt die bleibende Regelabweichung |
-| Motordrehzahl | PT1 (K=1,5; T1=0,3 s) + PT1 (K=1; T1=0,05 s) | PI, Kp=2, Tn=0,3 s | schnelle Kaskade mit unterlagertem Stromregelkreis |
-| Lehrbuch-Strecke | 3 x PT1 (K=1; T1=1 s) | P, Kp=4 | halbes Kkrit = 8, der Ziegler-Nichols-Fall |
+- **Wirkungsplan:** Jeder Block öffnet seine Werte als kleines Fenster darunter.
+  Klick daneben oder Escape schließt es. Der **Generator** springt wie in BORIS
+  bei der Verzugszeit TD von Offset auf Offset + Amplitude; dort steht auch die
+  Simulationszeit. **＋** hängt einen Block an (P, P-T1, P-T2, P-Tn, P-T2s, I, Totzeit).
+- **Auswertung je Streckentyp**, so wie im Unterricht:
 
-Ein Beispiel setzt Strecke, Regler und Sollwert; Stoergroesse, Begrenzung und
-Snapshots gehen dabei auf null zurueck.
+  | Strecke | Verfahren | Kennwerte |
+  |---|---|---|
+  | P | Endwert | Ks (und Tt) |
+  | P-T1 | 63-%-Punkt | Ks, T (und Tt) |
+  | P-Tn, P-Tn-Tt, P-T2 | Wendetangente | Ks, Tu, Tg, Tu/Tg, dazu n und T nach Strejc |
+  | P-T2s | Überschwingweite | Ks, ü, Te, D = −ln ü / √(π² + ln² ü), T = Te·√(1−D²)/2π |
+  | I-T1 | Asymptote | Ki, T1 |
 
-**Unter dem Diagramm steht immer ein Satz in Klartext**, der die Kurve
-beurteilt - ob sie ueberschwingt, wie lange sie braucht, ob eine bleibende
-Regelabweichung stehen bleibt oder der Kreis instabil ist. Absichtlich ohne
-Stellbefehl: Faustregeln wie "Kp verkleinern" stimmen nicht in jeder Lage.
-
-**Die selteneren Bereiche sind zugeklappt** - Stoergroesse,
-Stellgroessenbegrenzung, Einstellregeln, Kurvenvergleich, Export und die
-Feineinstellung des D-Anteils. Die Ueberschrift bleibt sichtbar, rechts daneben
-steht der aktuelle Stand ("aus", "2 von 4"), damit man einen aktiven Bereich
-nicht uebersieht. Was offen war, merkt sich die App ueber das Neuladen hinweg
-(`localStorage`, Schluessel `regler-abschnitte`); Strecken- und Reglerwerte
-werden weiterhin nicht gespeichert.
-
-Die Kennwerte-Tafel zeigt vier Werte offen - Ueberschwingweite, Ausregelzeit,
-bleibende Regelabweichung und Beharrungswert. Anregelzeit, Anstiegszeit, ITAE,
-|u|max, Sollwert und die Zeit in Saettigung stehen unter "weitere Kennwerte".
-
-### Grundlagen
-
-1. **Regelstrecke aufbauen** (linke Spalte, oben): Start ist eine Reihenschaltung
-   aus drei PT1-Gliedern. Mit `+ PT1` / `+ PT2` / `+ Totzeit` weitere Bloecke
-   anhaengen, mit `↑`/`↓` umsortieren, mit `✕` entfernen (mindestens ein Block
-   muss bleiben). Jeder Block hat eigene Schieber - K und T1 beim PT1, K, T und
-   Daempfungsgrad D beim PT2 (D < 1 schwingt, D ≥ 1 nicht), Tt bei der Totzeit.
-   Die Reihenfolge der Bloecke aendert die Kurve rechnerisch nicht, nur die
-   Totzeit reagiert an vorderster Stelle numerisch minimal anders (siehe
-   *Bekannte Grenzen*).
-2. **Reglertyp waehlen** (P, I, D, PI, PD, PID) und Kp/Tn einstellen; Tv und N
-   stehen unter "Feineinstellung des D-Anteils", die sich von selbst
-   aufklappt, sobald ein Reglertyp mit D-Anteil gewaehlt wird. Felder,
-   die der gewaehlte Typ nicht braucht (z. B. Tn beim P-Regler), werden
-   automatisch ausgegraut - ihr Wert bleibt aber gespeichert, falls spaeter
-   wieder ein Typ mit diesem Anteil gewaehlt wird.
-3. **Sollwertsprung w** einstellen - die Hoehe des Fuehrungsgroessensprungs bei
-   t = 0.
-4. **Ergebnis ablesen**: y(t) (blaue Kurve) gegen w (graue gestrichelte Linie).
-   Unter dem Diagramm zeigt die Kennwerte-Tafel Ueberschwingweite, Anregelzeit,
-   Ausregelzeit, Anstiegszeit, bleibende Regelabweichung, Beharrungswert, ITAE
-   und die maximale Stellgroesse. Das Toleranzband (±1/2/5 %) bestimmt, wann
-   Anregel- und Ausregelzeit als "erreicht" gelten.
-5. Mit der Maus ueber dem Diagramm erscheint ein Fadenkreuz mit den exakten
-   Werten (t, y, u, e) an dieser Stelle.
-
-**Worauf achten:** Ein reiner **I-Regler** reagiert traege (kein sofortiger
-P-Sprung), ein reiner **D-Regler** regelt eine bleibende Regelabweichung gar
-nicht aus - beide sind zu Demonstrationszwecken eingebaut, in der Praxis kaum
-eigenstaendig im Einsatz. Erscheint eine gelbe Warnung "instabil" (Kp
-verkleinern oder Tn vergroessern) oder "noch nicht eingeschwungen" (Feld
-"Dauer" rechts oberhalb des Diagramms von Hand erhoehen, z. B. auf `50`),
-ist die Kennwerte-Tafel unsicher bzw. ausgeblendet.
-
-### Etwas tiefer
-
-- **Automatische Einstellregeln** (Panel "Einstellregel anwenden"): Verfahren
-  waehlen (Ziegler-Nichols Schwingungsversuch/Sprungantwort, Chien-Hrones-Reswick)
-  und auf "Werte ... berechnen und uebernehmen" klicken - Kp/Tn/Tv werden
-  automatisch gesetzt. Funktioniert nur fuer P-, PI- und PID-Regler; bei I, D
-  und PD erscheint eine Begruendung statt einer Zahl, weil die Tabellenwerke
-  dafuer keine Faktoren kennen. Manche Strecken (reine PT1/PT2) werden mit
-  einem P-Regler nie instabil - der Schwingungsversuch meldet das dann im
-  Klartext, in dem Fall die Sprungantwort-Methode nutzen.
-- **Stellgroessenbegrenzung + Anti-Windup**: Checkbox im Regler-Panel aktivieren,
-  u_min/u_max setzen. Wichtig: der im Beharrungszustand noetige u-Wert muss
-  innerhalb der Grenzen erreichbar sein, sonst regelt der Kreis nie auf w ein
-  (Beispiel: bei w = 1 und Streckenverstaerkung K = 1 braucht u_max mindestens
-  1). Die Kennwert-Tafel zeigt dann zusaetzlich "Zeit in Saettigung", und die
-  u(t)-Kurve (Checkbox "Stellgroesse u(t)" unter dem Diagramm) hebt
-  Saettigungsphasen rot hervor.
-- **Stoergroessensprung** (Felder Δz/tz unten in der Regelstrecke-Spalte): Δz = 0
-  heisst deaktiviert. tz muss innerhalb der Simulationsdauer liegen - sonst
-  warnt die Oberflaeche, dass die Stoerung nie eintritt.
-- **Abtastender Schrittregler** (Reglertyp "Schritt", Panel "Digitaler
-  Regler"): kein P-, I- oder D-Anteil, sondern eine feste Stellgeschwindigkeit
-  je Takt, dazu ein Totband. So arbeiten viele einfache
-  Mikrocontroller-Regelungen. Zwischen zwei Takten bleibt die Stellgroesse
-  unveraendert (Halteglied) - im Diagramm als Treppe zu sehen, wenn man
-  "Stellgroesse u(t)" einschaltet. Der Knopf "Werte der ESP32-Lueftersteuerung
-  uebernehmen" setzt Strecke, Stellbereich und alle Schrittwerte in einem Zug,
-  siehe *Beispiel: eine echte Mikrocontroller-Regelung*.
-- **Kurvenvergleich**: "+ Snapshot hinzufuegen" friert die aktuelle Kurve samt
-  Reglerparametern ein (bis zu vier gleichzeitig, farbig unterscheidbar im
-  Diagramm und in der Vergleichstabelle). Praktisch, um z. B. zwei
-  Kp-Werte direkt gegenueberzustellen, bevor man sich entscheidet.
-- **Export**: PNG/SVG exportieren immer die helle Fassung des Diagramms; die
-  CSV enthaelt zusaetzlich alle Kennwerte im Kopf sowie - falls Snapshots aktiv
-  sind - deren Kennwerte als Vergleich (nicht als eigene Zeitreihen, siehe
-  *Entscheidungen*).
-
-### Beispiel: PID-Regler tunen und gegen eine Stoerung pruefen
-
-1. Regelstrecke auf eine Strecke mit spuerbarer Verzugszeit umbauen: einen
-   PT1-Block auf K = 2, T1 = 3 s setzen und einen Totzeit-Block mit Tt = 1 s
-   anhaengen (die anderen beiden PT1-Bloecke entfernen).
-2. Reglertyp PID waehlen, im Panel "Einstellregel anwenden" das Verfahren
-   "Ziegler-Nichols, Sprungantwort" waehlen und uebernehmen. Das Diagramm zeigt
-   jetzt eine typische PID-Sprungantwort mit sichtbarem Ueberschwingen.
-3. Auf "+ Snapshot hinzufuegen" klicken - diese Einstellung ist jetzt als
-   Referenz eingefroren.
-4. Kp im Regler-Panel von Hand etwas verkleinern (z. B. auf drei Viertel des
-   Werts) und erneut einen Snapshot aufnehmen. In der Vergleichstabelle stehen
-   beide Kurven nebeneinander: kleineres Kp heisst meist weniger Ueberschwingen,
-   aber laengere Anregelzeit.
-5. Stoergroessensprung aktivieren: Δz auf einen kleinen negativen Wert setzen
-   (z. B. -0,3) und tz auf einen Zeitpunkt nach dem ersten Einschwingen legen.
-   Die violette gestrichelte Markierung "Stoersprung" zeigt im Diagramm, wo die
-   Stoerung eintritt; bei funktionierendem I-Anteil regelt die aktuelle Kurve
-   danach wieder auf w zurueck - gut zu sehen im Vergleich mit den
-   eingefrorenen (von der Stoerung nicht betroffenen) Snapshots.
-
-### Beispiel: eine echte Mikrocontroller-Regelung
-
-Der Knopf "Werte der ESP32-Lueftersteuerung uebernehmen" im Panel *Digitaler
-Regler* laedt die Spannungsregelung aus `Komplett_Luefter_Test.ino`
-(`updateVoltReg()`): ein LM2596-Step-Down, dessen Ausgangsspannung ueber eine
-Feedback-PWM verstellt und mit einem INA228 zurueckgemessen wird.
-
-| Groesse | Wert | Herkunft |
-|---|---|---|
-| Strecke | PT1 (K = 0,096; T = 10 ms) → PT1 (K = 1; T = 1 ms) | RC-Glied vor dem Feedback-Pin (~16 Hz), dahinter die schnelle LM2596-Eigenregelung |
-| Stellbereich | 0 bis 255 | `writePwmvDuty()` klemmt den PWM-Tastgrad |
-| Regeltakt | 60 ms | `VOLT_CTRL_INTERVAL_MS` |
-| Totband | ±0,25 V | `VOLT_DEADBAND` |
-| Schrittweiten | 1 / 2 / 6 Digit bei 1 V und 3 V | die drei Stufen in `updateVoltReg()` |
-
-Was man daran sieht:
-
-1. Die Stellgroesse steigt als **Treppe**, nicht als Kurve - jeder Absatz ist
-   ein Regeltakt.
-2. Die drei Geschwindigkeitsstufen sind als **Knicke** erkennbar: erst 6 Digit
-   je Takt, dann 2, dann 1.
-3. Am Ende bleiben rund 0,2 V Abweichung stehen. Das ist **kein Fehler,
-   sondern das Totband** - der Klartext-Satz unter dem Diagramm sagt das auch
-   so, statt einen fehlenden I-Anteil dafuer verantwortlich zu machen.
-4. Verkleinert man das Totband unter die halbe Schrittweite (hier unter rund
-   0,048 V), findet der Regler keinen Stellwert mehr, der im Band liegt - er
-   **pendelt**. Bei 0,25 V liegt Faktor 5 Reserve dazwischen, deshalb steht
-   die echte Hardware ruhig.
-
-Die Streckenverstaerkung von 0,096 V je Digit ist geschaetzt (1,5 bis 26 V
-ueber 255 Digit). Sobald die Kennlinie gemessen ist, gehoert der Wert in
-`src/teile/beispiele.ts` ersetzt - es ist die einzige Stelle.
+- **Messung** wie das BORIS-Messfenster: Cursor 1 und 2 ziehen (oder anwählen und
+  mit den Pfeiltasten schieben, Umschalt = größere Schritte), Tabelle zeigt t, y
+  und x samt Differenz. **Zoom:** auf freier Fläche einen Bereich aufziehen,
+  Doppelklick oder „Ganze Kurve“ zurück.
+- **Aufgabe:** Streckentyp wählen, die App würfelt Werte, Sprunghöhe und Offset.
+  Bei Wendetangente und Asymptote lässt sich eine eigene Gerade mit zwei
+  Anfassern anlegen; die App rechnet aus ihr Tu/Tg bzw. Ki/T1. Bis 10 % daneben
+  zählt als richtig.
+- **Regelkreis:** PID-Block mit einzeln schaltbaren Anteilen (wie in BORIS),
+  Einstellregeln Chien/Hrones/Reswick (aperiodisch und 20 %) und
+  Ziegler/Nichols aus Ks, Tu, Tg der offenen Strecke. Beim ersten Wechsel wird
+  der Regler einmal nach CHR aperiodisch vorbelegt.
+- **Direktlinks:** `#aufgabe` und `#kreis` öffnen gleich die Ansicht.
+- Darstellung Automatisch / Hell / Dunkel oben rechts, gespeichert im Browser.
 
 ## Loslegen
 
@@ -176,161 +56,72 @@ npm run dev
 | Befehl | Wirkung |
 |---|---|
 | `npm run dev` | Entwicklungsserver auf Port 5173 |
-| `npm run test` | Rechenkern gegen analytische Loesungen pruefen |
+| `npm run test` | Rechenkern gegen analytische Lösungen prüfen |
 | `npm run build` | Produktionsbuild nach `dist/` |
-
-Im Agentenbetrieb liegt der Dev-Server als Eintrag `regler` in
-`Documents/Claude-Code/.claude/launch.json`.
 
 ## Aufbau
 
 ```
-src/rechnen/     der fachliche Kern, ohne React - hier steckt die Physik
-  solver.ts        Runge-Kutta 4. Ordnung, feste Schrittweite
-  strecke.ts       PT1/PT2 im Zustandsraum, Totzeit als Ringpuffer
-  regler.ts        P/I/D-Anteile einzeln zuschaltbar, D-Anteil als DT1
-  abtastregler.ts  Schrittregler mit Totband, arbeitet nur zu Taktzeitpunkten
-  kreis.ts         Schrittweite, Simulationsdauer, Zuschnitt, Stabilitaet
-  kennwerte.ts     ue, An-/Ausregel-/Anstiegszeit, bleibende Regelabweichung, ITAE
-  beurteilung.ts   der Klartext-Satz unter dem Diagramm, reine Funktion
-  einstellregeln.ts  Schwingungsversuch, Wendetangente, alle Tabellen
-  *.test.ts        Tests gegen Systeme mit bekannter Loesung
-src/teile/       React-Komponenten (Diagramm ist ein eigenes SVG)
-  Abschnitt.tsx    aufklappbarer Bereich, offen/zu kommt von aussen
-  abschnitte.ts    Klappzustand samt Speicherung im localStorage
-  beispiele.ts     die drei Startpunkte, keine Komponente
-  eingabe.ts       Zahlenfelder deuten und zurueckschreiben
-  snapshot.ts      Datentyp und Bezeichnung fuer den Kurvenvergleich, keine Komponente
-src/export.ts    PNG / SVG / CSV
+src/rechnen/       der fachliche Kern, ohne React
+  modell.ts          Blockarten, Felder, Vorlagen, automatische Dauer
+  simulation.ts      offene Strecke und Regelkreis, feste Schrittweite
+  auswertung.ts      Identifikation je Streckentyp, Kennwerte des Kreises
+  einstellregel.ts   CHR und Ziegler/Nichols als Tabelle
+  aufgabe.ts         Zufallsaufgaben und Prüfen
+  kern.test.ts       Tests gegen Systeme mit bekannter Lösung
+src/teile/         React-Komponenten
+  Wirkungsplan.tsx   Blockkette, Fenster, Palette, PID-Block
+  Diagramm.tsx       SVG mit Konstruktion, Cursorn, eigener Gerade, Zoom
+  Seitenspalte.tsx   Kennwerte, Messung, Ablesung, gemerkte Kurven
+public/thema.js    setzt Hell/Dunkel vor dem ersten Zeichnen (eigene Datei wegen CSP)
+docs/entwuerfe/    Gestaltungsentwürfe, werden nicht ausgeliefert
 ```
 
 ## Entscheidungen, die man kennen sollte
 
-**Der D-Anteil ist ein realer D-Anteil (DT1)** mit `Kp·Tv·s / (1 + (Tv/N)·s)`,
-N standardmaessig 10 und einstellbar. Der ideale D-Anteil waere beim
-Sollwertsprung ein unendlich hoher Impuls und ergaebe mit einer PT1-Strecke eine
-algebraische Schleife (u haengt von de/dt ab, de/dt von dy/dt, dy/dt wieder von
-u). Mit dem Filter haengt u nur von Zustaenden und e ab. In der Facharbeit ist
-das als "realer Differenzierer" die uebliche Darstellung.
+- **Rechnung:** P-T1-Glieder exakt (e^(−dt/T)), P-T2s per RK4, Totzeit als
+  Ringpuffer, I-Glied mit konstantem Eingang je Schritt. Schrittweite ≤ kleinste
+  Zeitkonstante / 200 und so gewählt, dass TD genau auf dem Raster liegt. Im
+  Regelkreis sieht der Regler die Regelgröße des vorigen Schritts; bei dieser
+  Schrittweite ist der Versatz nicht sichtbar.
+- **Offset:** Die offene Strecke startet im Beharrungszustand des Offsets, der
+  Regelkreis läuft vorher mit konstantem Sollwert ein. Ein I-Glied hat keinen
+  Beharrungszustand und läuft mit Offset schon vor dem Sprung los; die
+  Auswertung zieht diese Steigung ab und weist auf die Ungenauigkeit hin.
+  Aufgaben mit I-Glied haben deshalb immer Offset 0.
+- **Verfahren nach Aufbau:** Welches Verfahren gilt, folgt aus den Blöcken
+  (`methodeFuer`). Ein P-T2s, das hinter trägen Gliedern gar nicht überschwingt,
+  fällt auf die Wendetangente zurück.
+- **Totzeit** kommt aus dem Aufbau, nicht aus der Kurve: Bei flach anlaufenden
+  P-Tn-Ketten würde die gemessene Totzeit zu lang.
+- **Instabil** heißt: Rechnung weggelaufen oder Schwingung im letzten Viertel
+  größer als im zweiten.
 
-**Die Totzeit ist keine Naeherung.** Kein Padé, sondern ein Ringpuffer mit der
-Aufloesung der Simulationsschrittweite; Zwischenstufen von RK4 werden linear
-interpoliert.
+## Was geprüft ist
 
-**Die Schrittweite** ist die schnellste Bewegung des Systems geteilt durch 50 -
-also die kleinste Zeitkonstante, im geschlossenen Kreis zusaetzlich begrenzt
-durch "traegste Zeitkonstante / (1 + Kp·Ks)". Der zweite Teil ist noetig, weil
-der geschlossene Kreis schneller ist als die Strecke allein (eine PT1-Strecke
-mit P-Regler hat T1/(1+Kp·Ks)).
+`npm run test`, unter anderem:
 
-**Kennwerte kommen aus der vollen Rechnung**, die angezeigte Kurve ist danach
-auf den interessanten Bereich zugeschnitten. Ohne diese Trennung meldete ein
-PI-Regler eine bleibende Regelabweichung, die es gar nicht gibt. ITAE und
-|u|max gelten aus demselben Grund fuer die volle Rechnung, mit der Trapezregel
-auf dem festen Zeitraster aufsummiert statt auf der fuer die Anzeige
-ausgeduennten Kurve.
-
-**Das Toleranzband bezieht sich auf den Beharrungswert** y(unendlich),
-umschaltbar zwischen ±1 %, ±2 % und ±5 %.
-
-**Die Abtastung haengt am Reglertyp "Schritt"** und ist nicht frei mit P/I/D
-kombinierbar. Ein abtastender PI-Regler braucht einen *diskreten* Integrator
-(`I += e*Ts` je Takt); der vorhandene I-Anteil ist dagegen ein
-kontinuierlicher RK4-Zustand. Beides zu mischen - Stellwert gehalten, aber
-Integrator laeuft weiter - waere ein Modell, das keiner realen Regelung
-entspricht. Die Rechenschrittweite wird beim Schrittregler so gewaehlt, dass
-der Takt ein ganzzahliges Vielfaches davon ist (mindestens zehn Schritte je
-Takt), sonst faellt ein Taktpunkt zwischen zwei Stuetzstellen.
-
-**Reglertypen P, I, D, PI, PD, PID** schalten P-, I- und D-Anteil einzeln zu -
-ein reiner D-Regler etwa hat keinen P-Anteil und keinen I-Anteil, siehe
-`hatPAnteil`/`hatIAnteil`/`hatDAnteil` in `regler.ts`. Ein reiner I- oder
-D-Regler ist kein Standardtyp der Regelungstechnik und in der Praxis kaum
-eigenstaendig im Einsatz - hier zu Demonstrationszwecken eingebaut, der
-D-Regler mit entsprechendem Warnhinweis in der Oberflaeche.
-
-**Anti-Windup per Conditional Integration** friert bei aktiver
-Stellgroessenbegrenzung den I-Anteil ein, statt ihn ungebremst weiterlaufen
-zu lassen, solange die Stellgroesse in Richtung tieferer Saettigung will
-(`friertIntegratorEin`/`begrenzeStellgroesse` in `kreis.ts`). Die uebliche
-Lehrbuch-Formulierung ist diskret (`I += (Kp/Tn)*e*dt` je Abtastschritt);
-hier ist der I-Anteil ein kontinuierlicher RK4-Zustand, deshalb wirkt die
-Bedingung als Ableitung, die pro RK4-Teilschritt ausgewertet wird - inhaltlich
-dieselbe Idee, nur auf die vorhandene Zustandsraum-Architektur uebertragen.
-Begrenzung und Einfrieren gelten auch an den RK4-Zwischenstufen, nicht nur an
-den aufgezeichneten Rasterpunkten.
-
-**Der Stoergroessensprung z(t)** wirkt additiv auf den Streckeneingang
-(`u_applied + z`), erst hinter Begrenzung und Anti-Windup. `waehleDauer` in
-`kreis.ts` bezieht tz mit ein und verlaengert die automatische
-Simulationsdauer bis tz plus noch einmal so viel Zeit wie fuer den
-Fuehrungssprung selbst - sonst haette die "eingeschwungen"-Erkennung die
-Rechnung schon vor der Stoerung fuer fertig gehalten und sie waere aus der
-Kurve herausgefallen.
-
-**Snapshots exportieren nicht als CSV-Zeitreihe.** Jeder Snapshot kann eine
-andere Schrittweite und Laenge haben (je nachdem, welche Strecke/Regler zum
-Zeitpunkt der Aufnahme galten) - zusaetzliche Spalten pro Snapshot gaebe es
-nur durch Interpolation auf ein gemeinsames Zeitraster, und das waeren dann
-erfundene statt gemessene Werte. Robuster: die Zeitreihe bleibt bei der
-aktiven Kurve, die Snapshots stehen als reine Kennwerte (keine Zeitreihen,
-also unproblematisch) im CSV-Kopf zum Vergleich.
-
-## Einstellregeln
-
-Alle Faktoren stehen in `src/rechnen/einstellregeln.ts` als Tabelle beieinander -
-**gegen das eigene Tabellenbuch pruefen**, es kursieren leicht unterschiedliche
-CHR-Varianten. Sie gelten nur fuer P-, PI- und PID-Regler - Ziegler-Nichols und
-CHR kennen keine eigenen Faktoren fuer I-, D- oder PD-Regler, das Vorschlagsfeld
-lehnt diese drei Typen deshalb mit Begruendung ab statt Werte zu erfinden.
-Eingebaut sind:
-
-- Ziegler-Nichols, Schwingungsversuch (Kkrit, Tkrit)
-- Ziegler-Nichols, Sprungantwort (Tu, Tg, Ks)
-- Chien-Hrones-Reswick, alle vier Spalten: Fuehrung/Stoerung x 0 %/20 % Ueberschwingen
-
-Der Schwingungsversuch schachtelt Kkrit ein (verdoppeln bis aufklingend, dann
-halbieren). Strecken, die mit einem P-Regler gar nicht instabil werden (PT1,
-PT2), melden das im Klartext statt eine Zahl zu erfinden. Genauso die
-Wendetangente bei einer Strecke ohne Verzugszeit.
-
-## Was geprueft ist
-
-`npm run test` rechnet unter anderem gegen:
-
-| Fall | Sollwert |
+| Fall | Erwartung |
 |---|---|
-| PT1 offen | `y = K(1−e^(−t/T1))` |
-| PT1 mit P-Regler | `T_ers = T1/(1+Kp·Ks)`, bleibende Abweichung `w/(1+Kp·Ks)` |
-| PT2 mit D < 1 | gedaempfte Schwingung, `ue = exp(−Dπ/√(1−D²))` |
-| PT2 mit D = 1 | `y = K(1−(1+t/T)e^(−t/T))` |
-| PT1 → PT1 in Reihe | Partialbruchloesung und Gleichheit mit dem passenden PT2 |
-| PT1 + Totzeit | punktgenau die verschobene PT1-Kurve |
-| Schwingungsversuch an PT1³ | **Kkrit = 8**, **Tkrit = 2π/√3 = 3,6276 s** |
-| Wendetangente an PT1³ | **Tu = 0,80547 s**, **Tg = 3,69453 s** |
-
-Dazu die Oberflaechenseite: jeder Fall des Klartext-Satzes einzeln, die drei
-Beispiele (starten stabil und eingeschwungen, liefern die im Abschnitt
-*Bedienung* genannten Kennwerte), das Deuten von Eingabetext und der
-gespeicherte Klappzustand gegen kaputte Werte im localStorage.
+| P-T1 | 63,2 % nach T, Endwert K |
+| Totzeit | exakt um Tt verschoben |
+| Offset | Start im Beharrungszustand, Ks bleibt K |
+| P-Tn, n = 3 | Tu/Tg = 0,218, Strejc erkennt n = 3, Tg = 3,695·T |
+| P-T2s, D = 0,2 | ü = 0,527, zurückgerechnet D = 0,20 und T (wie auf der LF08-Folie 0,525 → 0,200) |
+| I-T1 | Ki = 1/Ti, T1 = Zeitkonstante, auch mit Offset |
+| P-Regler an P-T1 | bleibende Abweichung 1/(1 + Kp·Ks) |
+| P-Regler an drei gleichen P-T1 | stabil bei Kp = 6, instabil bei Kp = 10 (Kkrit = 8) |
+| CHR aperiodisch PI | Kp = 0,35·Tg/(Ks·Tu), Tn = 1,2·Tg |
+| Aufgaben | für alle Typen auswertbar und mit dem eigenen Wert prüfbar |
 
 ## Bekannte Grenzen
 
-- Steht eine **Totzeit ganz vorne** in der Kette, springt ihr Ausgang mitten in
-  einen RK4-Schritt. Ein Verfahren mit fester Schrittweite kann eine Sprungstelle
-  nicht exakt treffen; der Fehler ist genau h/6 gross, tritt einmalig an der
-  Flanke auf und halbiert sich mit der Schrittweite. Ein Test prueft genau das.
-- Kein Bode-Diagramm. Bewusst nicht in v1.
-- Liegen die Zeitkonstanten extrem weit auseinander, greift die Grenze von
-  300 000 Rechenschritten. Die Oberflaeche sagt das dann. In dieser Lage
-  dauert eine Neurechnung bis zu drei Sekunden - bei einem instabilen Kreis
-  laeuft zusaetzlich die Gegenprobe mit fuenffach feinerer Schrittweite.
-  Die Kurve wird inzwischen aber auch im instabilen Fall auf 2000 Punkte
-  ausgeduennt; vorher gingen bis zu 300 001 Punkte in einen einzigen
-  SVG-Pfad und legten die Oberflaeche beim Schieberziehen lahm.
-- Das mobile Layout ist noch nicht angepasst: die Einstellungen stehen vor dem
-  Diagramm, die Achsenbeschriftung skaliert auf wenige Pixel herunter, und das
-  Fadenkreuz haengt an der Maus (kein Touch).
+- Die Anfasser der eigenen Geraden lassen sich nur mit Maus oder Finger ziehen,
+  nicht per Tastatur.
+- Das Werte-Fenster kann am Laptop den oberen Teil des Diagramms verdecken.
+- Kein Bode-Diagramm, keine Störgröße, keine Stellgrößenbegrenzung (bewusst
+  entfernt, siehe Git-Verlauf bis Commit 6467f39 für die alte Fassung mit
+  Schrittregler der ESP32-Lüftersteuerung).
 
 ## Deploy
 
@@ -343,5 +134,5 @@ Offen: die Custom Domain `regler.it-wolf.org` ist im Pages-Projekt eingetragen,
 steht aber auf "pending", solange der DNS-Eintrag fehlt - CNAME `regler` auf
 `regler-app.pages.dev`, Proxy an.
 
-Die Node-Version fuer den Build steht in `.node-version`, die Sicherheits-Header
+Die Node-Version für den Build steht in `.node-version`, die Sicherheits-Header
 in `public/_headers` (kommen beim Build nach `dist/`).

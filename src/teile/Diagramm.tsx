@@ -1,698 +1,266 @@
-// Eigener SVG-Plot.
+// Sprungantwort mit Konstruktion, Messcursorn, eigener Geraden und Zoom.
 //
-// Bewusst ohne Diagrammbibliothek: Toleranzband, Wendetangente und die
-// Kennwert-Marken muessen frei einzeichenbar sein, und der SVG-Export soll
-// genau das enthalten, was am Bildschirm steht. Alle Farben stehen als
-// Attribut am Element (nicht in einer CSS-Klasse), sonst kaeme die
-// exportierte Datei ungestylt heraus.
+// Bedienung: Cursor 1 und 2 ziehen (oder mit Tab anwaehlen und Pfeiltasten),
+// auf freier Flaeche einen Bereich aufziehen = hineinzoomen, Doppelklick =
+// ganze Kurve. Im Aufgabenmodus zusaetzlich zwei Anfasser fuer die Gerade.
 
-import { useState } from 'react'
-import type { Kennwerte } from '../rechnen/kennwerte'
-import type { Wendetangente } from '../rechnen/einstellregeln'
-import type { Begrenzung, Simulationsergebnis, Stoergroesse } from '../rechnen/typen'
-import { knapp } from './formate'
-import { snapshotBezeichnung } from './snapshot'
-import type { Snapshot } from './snapshot'
+import { useLayoutEffect, useRef, useState } from 'react'
+import type { PointerEvent as RPointerEvent, KeyboardEvent as RKeyboardEvent } from 'react'
+import type { Konstruktion } from '../rechnen/auswertung'
+import type { Simulation } from '../rechnen/simulation'
+import { wertBei } from '../rechnen/simulation'
+import { zahl } from './formate'
 
-export interface Anzeigeschalter {
-  stellgroesse: boolean
-  regelabweichung: boolean
-  offeneAntwort: boolean
-  toleranzband: boolean
-  marken: boolean
-}
-
-interface Farben {
-  grund: string
-  gitter: string
-  achse: string
-  text: string
-  y: string
-  w: string
-  u: string
-  e: string
-  offen: string
-  band: string
-  tangente: string
-  saettigung: string
-  stoerung: string
-  snapshots: string[]
-}
-
-const HELL: Farben = {
-  grund: '#ffffff',
-  gitter: '#e5e9f0',
-  achse: '#475569',
-  text: '#1f2937',
-  y: '#0b5fa5',
-  w: '#64748b',
-  u: '#c2410c',
-  e: '#047857',
-  offen: '#94a3b8',
-  band: '#0b5fa5',
-  tangente: '#be123c',
-  saettigung: '#dc2626',
-  stoerung: '#7c3aed',
-  snapshots: ['#d97706', '#0d9488', '#db2777', '#65a30d'],
-}
-
-const DUNKEL: Farben = {
-  grund: '#111827',
-  gitter: '#2b3646',
-  achse: '#94a3b8',
-  text: '#e5e7eb',
-  y: '#60a5fa',
-  w: '#94a3b8',
-  u: '#fb923c',
-  e: '#34d399',
-  offen: '#64748b',
-  band: '#60a5fa',
-  tangente: '#fb7185',
-  saettigung: '#f87171',
-  stoerung: '#a78bfa',
-  snapshots: ['#fbbf24', '#2dd4bf', '#f472b6', '#a3e635'],
-}
-
-export const BREITE = 940
-export const HOEHE = 500
-const RAND = { links: 66, rechts: 66, oben: 22, unten: 46 }
-
-/** Achsenteilung in Schritten aus 1, 2 oder 5 mal Zehnerpotenz. */
-function teilung(min: number, max: number, ziel = 6): number[] {
-  const spanne = max - min
-  if (!(spanne > 0)) return [min]
-  const roh = spanne / ziel
-  const groesse = Math.pow(10, Math.floor(Math.log10(roh)))
-  const rest = roh / groesse
-  const schritt = (rest > 5 ? 10 : rest > 2 ? 5 : rest > 1 ? 2 : 1) * groesse
-  const werte: number[] = []
-  for (let v = Math.ceil(min / schritt) * schritt; v <= max + 1e-9; v += schritt) {
-    werte.push(Math.abs(v) < schritt * 1e-9 ? 0 : v)
-  }
-  return werte
-}
-
-function pfad(
-  t: Float64Array,
-  werte: Float64Array,
-  xAbb: (v: number) => number,
-  yAbb: (v: number) => number,
-  bisZeit: number,
-): string {
-  let d = ''
-  for (let i = 0; i < t.length; i++) {
-    if (t[i] > bisZeit) break
-    d += (i === 0 ? 'M' : 'L') + xAbb(t[i]).toFixed(2) + ' ' + yAbb(werte[i]).toFixed(2)
-  }
-  return d
-}
-
-/**
- * Wie pfad(), aber nur an Punkten, an denen gehoertDazu(i) zutrifft - mit
- * einem neuen Linienzug (M statt L) nach jeder Luecke. Dient dazu, die
- * Stellgroesse in Saettigungsphasen farblich abzusetzen, ohne einen
- * geschlossenen Diagrammbibliotheks-Umweg zu brauchen.
- */
-function pfadSegmente(
-  t: Float64Array,
-  werte: Float64Array,
-  xAbb: (v: number) => number,
-  yAbb: (v: number) => number,
-  bisZeit: number,
-  gehoertDazu: (index: number) => boolean,
-): string {
-  let d = ''
-  let inSegment = false
-  for (let i = 0; i < t.length; i++) {
-    if (t[i] > bisZeit) break
-    if (!gehoertDazu(i)) {
-      inSegment = false
-      continue
-    }
-    d += (!inSegment ? 'M' : 'L') + xAbb(t[i]).toFixed(2) + ' ' + yAbb(werte[i]).toFixed(2)
-    inSegment = true
-  }
-  return d
-}
+export interface Cursor { t1: number; t2: number }
+export interface Punkt { t: number; x: number }
+export interface Gerade { p1: Punkt; p2: Punkt }
+export interface Zoom { von: number; bis: number }
 
 interface Props {
-  ergebnis: Simulationsergebnis
-  kennwerte: Kennwerte
-  offen: Simulationsergebnis | null
-  tangente: Wendetangente | null
-  schalter: Anzeigeschalter
-  dunkel: boolean
-  begrenzung?: Begrenzung
-  stoerung?: Stoergroesse
-  snapshots?: Snapshot[]
-  /** true = Fassung fuer den Export: helle Farben, kein Fadenkreuz */
-  fuerExport?: boolean
-  svgRef?: React.Ref<SVGSVGElement>
+  sim: Simulation
+  alte: Simulation[]
+  konstruktion: Konstruktion[]
+  zeigeStell: boolean
+  cursor: Cursor
+  setCursor: (c: Cursor) => void
+  gerade: Gerade | null
+  setGerade: (g: Gerade) => void
+  /** Hilfslinien fuer die eigene Gerade (Anfangs- und Endwert bzw. Verlauf vor dem Sprung) */
+  hilfen: Konstruktion[]
+  zoom: Zoom | null
+  setZoom: (z: Zoom | null) => void
+  yName: string
+  beschreibung: string
 }
 
-export default function Diagramm({
-  ergebnis,
-  kennwerte,
-  offen,
-  tangente,
-  schalter,
-  dunkel,
-  begrenzung,
-  stoerung,
-  snapshots = [],
-  fuerExport = false,
-  svgRef,
-}: Props) {
-  const [zeiger, setZeiger] = useState<number | null>(null)
-  const f = fuerExport || !dunkel ? HELL : DUNKEL
+function schoenerSchritt(bereich: number, anzahl: number): number {
+  const roh = bereich / anzahl
+  const p = 10 ** Math.floor(Math.log10(roh))
+  const f = roh / p
+  return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p
+}
 
-  const zeigeOffen = schalter.offeneAntwort && offen !== null
-  const tEnde = Math.max(
-    ergebnis.t[ergebnis.t.length - 1] || 1,
-    zeigeOffen ? offen!.t[offen!.t.length - 1] : 0,
-    ...snapshots.map((s) => s.t[s.t.length - 1] || 0),
-  )
+function nachkomma(schritt: number): number {
+  return Math.max(0, Math.min(3, -Math.floor(Math.log10(schritt) + 1e-9)))
+}
 
-  // Wertebereich der linken Achse
-  let unten = Math.min(0, ergebnis.sollwert)
-  let oben = Math.max(0, ergebnis.sollwert)
-  const beruecksichtige = (werte: Float64Array, zeiten: Float64Array) => {
-    for (let i = 0; i < werte.length; i++) {
-      if (zeiten[i] > tEnde) break
-      if (werte[i] < unten) unten = werte[i]
-      if (werte[i] > oben) oben = werte[i]
+type Ziel = 't1' | 't2' | 'p1' | 'p2' | 'zoom'
+
+export default function Diagramm(p: Props) {
+  const svg = useRef<SVGSVGElement>(null)
+  const [groesse, setGroesse] = useState({ w: 0, h: 0 })
+  const [ziehe, setZiehe] = useState<Ziel | null>(null)
+  const [rahmen, setRahmen] = useState<{ a: number; b: number } | null>(null)
+
+  // sofort messen (der ResizeObserver meldet sich in einem verdeckten Tab nicht) und danach beobachten
+  useLayoutEffect(() => {
+    const el = svg.current
+    if (!el) return
+    const messen = () => setGroesse((g) => (g.w === el.clientWidth && g.h === el.clientHeight ? g : { w: el.clientWidth, h: el.clientHeight }))
+    messen()
+    const ro = new ResizeObserver(messen)
+    ro.observe(el)
+    window.addEventListener('resize', messen)
+    return () => { ro.disconnect(); window.removeEventListener('resize', messen) }
+  }, [])
+
+  const { sim } = p
+  const { w: W, h: H } = groesse
+  const tVon = p.zoom?.von ?? 0
+  const tBis = p.zoom?.bis ?? sim.dauer
+
+  // y-Bereich aus dem sichtbaren Ausschnitt
+  let lo = Infinity, hi = -Infinity
+  const nimm = (s: Simulation, k: number[]) => {
+    for (let i = 0; i < s.t.length; i++) if (s.t[i] >= tVon && s.t[i] <= tBis) { lo = Math.min(lo, k[i]); hi = Math.max(hi, k[i]) }
+  }
+  nimm(sim, sim.aus); nimm(sim, sim.ein)
+  if (p.zeigeStell && sim.stell) nimm(sim, sim.stell)
+  p.alte.forEach((a) => nimm(a, a.aus))
+  if (!p.zoom) { lo = Math.min(lo, 0); hi = Math.max(hi, 0) }
+  if (!Number.isFinite(lo)) { lo = 0; hi = 1 }
+  if (hi - lo < 1e-9) { hi += 0.5; lo -= 0.5 }
+  const rand = (hi - lo) * 0.06
+  const ySchritt = schoenerSchritt(hi - lo + 2 * rand, 5)
+  const yMin = Math.floor((lo - (p.zoom ? rand : 0)) / ySchritt) * ySchritt
+  const yMax = Math.ceil((hi + rand) / ySchritt) * ySchritt
+
+  const ml = 48, mr = 16, mt = 22, mb = 48
+  const pw = Math.max(1, W - ml - mr), ph = Math.max(1, H - mt - mb)
+  const sx = (t: number) => ml + ((t - tVon) / (tBis - tVon)) * pw
+  const sy = (v: number) => mt + (1 - (v - yMin) / (yMax - yMin)) * ph
+  const zurT = (px: number) => tVon + ((px - ml) / pw) * (tBis - tVon)
+  const zurX = (py: number) => yMin + (1 - (py - mt) / ph) * (yMax - yMin)
+
+  const pfad = (s: Simulation, k: number[]) => {
+    let d = ''
+    let erster = true
+    for (let i = 0; i < s.t.length; i++) {
+      if (s.t[i] < tVon - (s.t[1] - s.t[0]) || s.t[i] > tBis + (s.t[1] - s.t[0])) continue
+      d += (erster ? 'M' : 'L') + sx(s.t[i]).toFixed(1) + ' ' + sy(k[i]).toFixed(1)
+      erster = false
+    }
+    return d
+  }
+
+  // ---------- Zeiger ----------
+  const lokal = (e: RPointerEvent) => {
+    const r = svg.current!.getBoundingClientRect()
+    return { x: e.clientX - r.left, y: e.clientY - r.top }
+  }
+  const klemmeT = (t: number) => Math.min(sim.dauer, Math.max(0, t))
+
+  const runter = (e: RPointerEvent<SVGSVGElement>) => {
+    const z = (e.target as Element).closest('[data-ziel]')?.getAttribute('data-ziel') as Ziel | null
+    const { x, y } = lokal(e)
+    if (z) setZiehe(z)
+    else if (x >= ml && x <= ml + pw && y >= mt && y <= mt + ph) { setZiehe('zoom'); setRahmen({ a: x, b: x }) }
+    else return
+    try { svg.current!.setPointerCapture(e.pointerId) } catch { /* ohne Capture geht es auch */ }
+  }
+  const bewegen = (e: RPointerEvent<SVGSVGElement>) => {
+    if (!ziehe) return
+    const { x, y } = lokal(e)
+    const t = Math.round(klemmeT(zurT(x)) * 100) / 100
+    if (ziehe === 't1' || ziehe === 't2') p.setCursor({ ...p.cursor, [ziehe]: t })
+    else if ((ziehe === 'p1' || ziehe === 'p2') && p.gerade) p.setGerade({ ...p.gerade, [ziehe]: { t, x: zurX(Math.min(mt + ph, Math.max(mt, y))) } })
+    else if (ziehe === 'zoom' && rahmen) setRahmen({ a: rahmen.a, b: Math.min(ml + pw, Math.max(ml, x)) })
+  }
+  const hoch = () => {
+    if (ziehe === 'zoom' && rahmen && Math.abs(rahmen.b - rahmen.a) > 8) {
+      const a = zurT(Math.min(rahmen.a, rahmen.b)), b = zurT(Math.max(rahmen.a, rahmen.b))
+      if (b - a > sim.dauer / 500) p.setZoom({ von: a, bis: b })
+    }
+    setZiehe(null); setRahmen(null)
+  }
+  const taste = (k: 't1' | 't2') => (e: RKeyboardEvent) => {
+    const schritt = ((tBis - tVon) / 200) * (e.shiftKey ? 10 : 1)
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault()
+      const t = klemmeT(p.cursor[k] + (e.key === 'ArrowLeft' ? -schritt : schritt))
+      p.setCursor({ ...p.cursor, [k]: Math.round(t * 100) / 100 })
     }
   }
-  beruecksichtige(ergebnis.y, ergebnis.t)
-  if (schalter.regelabweichung) beruecksichtige(ergebnis.e, ergebnis.t)
-  if (zeigeOffen) beruecksichtige(offen!.y, offen!.t)
-  for (const snap of snapshots) beruecksichtige(snap.y, snap.t)
-  const luft = (oben - unten) * 0.08 || 0.1
-  unten -= luft
-  oben += luft
 
-  // Rechte Achse fuer die Stellgroesse
-  let uUnten = 0
-  let uOben = 0
-  if (schalter.stellgroesse) {
-    for (let i = 0; i < ergebnis.u.length; i++) {
-      if (ergebnis.u[i] < uUnten) uUnten = ergebnis.u[i]
-      if (ergebnis.u[i] > uOben) uOben = ergebnis.u[i]
-    }
-    const uLuft = (uOben - uUnten) * 0.08 || 0.1
-    uUnten -= uLuft
-    uOben += uLuft
-  }
+  // ---------- Zeichnen ----------
+  const ySchritte: number[] = []
+  for (let v = yMin; v <= yMax + ySchritt * 1e-6; v += ySchritt) ySchritte.push(v)
+  const tSchritt = schoenerSchritt(tBis - tVon, Math.max(4, Math.floor(pw / 90)))
+  const tSchritte: number[] = []
+  for (let t = Math.ceil(tVon / tSchritt) * tSchritt; t <= tBis + tSchritt * 1e-6; t += tSchritt) tSchritte.push(t)
+  const yStellen = nachkomma(ySchritt), tStellen = nachkomma(tSchritt)
+  const massHoehe = mt + ph - 12
 
-  const flaeche = {
-    x: RAND.links,
-    y: RAND.oben,
-    breite: BREITE - RAND.links - RAND.rechts,
-    hoehe: HOEHE - RAND.oben - RAND.unten,
-  }
-  const xAbb = (t: number) => flaeche.x + (t / tEnde) * flaeche.breite
-  const yAbb = (v: number) => flaeche.y + flaeche.hoehe - ((v - unten) / (oben - unten)) * flaeche.hoehe
-  const uAbb = (v: number) =>
-    flaeche.y + flaeche.hoehe - ((v - uUnten) / (uOben - uUnten || 1)) * flaeche.hoehe
-
-  const xTicks = teilung(0, tEnde, 8)
-  const yTicks = teilung(unten, oben, 6)
-  const uTicks = schalter.stellgroesse ? teilung(uUnten, uOben, 6) : []
-
-  const bandOben = kennwerte.yEnd + kennwerte.bandbreite
-  const bandUnten = kennwerte.yEnd - kennwerte.bandbreite
-
-  const zeigerIndex = (() => {
-    if (zeiger === null) return null
-    let besterIndex = 0
-    let besterAbstand = Infinity
-    for (let i = 0; i < ergebnis.t.length; i++) {
-      const abstand = Math.abs(ergebnis.t[i] - zeiger)
-      if (abstand < besterAbstand) {
-        besterAbstand = abstand
-        besterIndex = i
+  const konstruktion = p.konstruktion.map((k, i) => {
+    switch (k.art) {
+      case 'gerade':
+      case 'hilfslinie':
+        return <line key={i} className={k.art} x1={sx(k.t1)} y1={sy(k.x1)} x2={sx(k.t2)} y2={sy(k.x2)} />
+      case 'punkt':
+        return <circle key={i} className="wendepunkt" cx={sx(k.t)} cy={sy(k.x)} r={3} />
+      case 'mass': {
+        if (!(k.b - k.a > 1e-6)) return null
+        const x1 = sx(k.a), x2 = sx(k.b), y = k.x !== undefined ? sy(k.x) : massHoehe
+        const breit = x2 - x1 > 8 * k.text.length + 10
+        return (
+          <g key={i}>
+            <line className="mass" x1={x1} x2={x2} y1={y} y2={y} />
+            <line className="mass" x1={x1} x2={x1} y1={y - 4} y2={y + 4} />
+            <line className="mass" x1={x2} x2={x2} y1={y - 4} y2={y + 4} />
+            <text className="mass-text" x={breit ? (x1 + x2) / 2 : x2 + 4} y={y - 6} textAnchor={breit ? 'middle' : 'start'}>{k.text}</text>
+          </g>
+        )
+      }
+      case 'massY': {
+        const x = sx(k.t), y1 = sy(k.a), y2 = sy(k.b)
+        if (Math.abs(y2 - y1) < 2) return null
+        return (
+          <g key={i}>
+            <line className="mass" x1={x} x2={x} y1={y1} y2={y2} />
+            <line className="mass" x1={x - 4} x2={x + 4} y1={y1} y2={y1} />
+            <line className="mass" x1={x - 4} x2={x + 4} y1={y2} y2={y2} />
+            <text className="mass-text" x={x - 6} y={(y1 + y2) / 2 + 4} textAnchor="end">{k.text}</text>
+          </g>
+        )
       }
     }
-    return besterIndex
-  })()
+  })
 
-  const beiBewegung = (ereignis: React.MouseEvent<SVGSVGElement>) => {
-    if (fuerExport) return
-    const kasten = ereignis.currentTarget.getBoundingClientRect()
-    const x = ((ereignis.clientX - kasten.left) / kasten.width) * BREITE
-    if (x < flaeche.x || x > flaeche.x + flaeche.breite) {
-      setZeiger(null)
-      return
-    }
-    setZeiger(((x - flaeche.x) / flaeche.breite) * tEnde)
+  let eigene = null
+  if (p.gerade) {
+    const { p1, p2 } = p.gerade
+    const m = p2.t !== p1.t ? (p2.x - p1.x) / (p2.t - p1.t) : 0
+    const xBei = (t: number) => p1.x + m * (t - p1.t)
+    eigene = (
+      <g>
+        {p.hilfen.map((k, i) => (k.art === 'hilfslinie' ? <line key={i} className="hilfslinie" x1={sx(k.t1)} y1={sy(k.x1)} x2={sx(k.t2)} y2={sy(k.x2)} /> : null))}
+        <line className="eigene" x1={sx(tVon)} y1={sy(xBei(tVon))} x2={sx(tBis)} y2={sy(xBei(tBis))} />
+        {(['p1', 'p2'] as const).map((k) => (
+          <circle key={k} data-ziel={k} className="anfasser" cx={sx(p.gerade![k].t)} cy={sy(p.gerade![k].x)} r={7}>
+            <title>Anfasser der Geraden ziehen</title>
+          </circle>
+        ))}
+      </g>
+    )
   }
-
-  // Saettigungspunkte exakt erkennbar: begrenzeStellgroesse() in kreis.ts
-  // liefert entweder den unveraenderten Wert oder exakt u_min/u_max zurueck,
-  // ein Vergleich auf Gleichheit ist hier also praezise, keine Naeherung.
-  const zeigeSaettigung = schalter.stellgroesse && !!begrenzung?.aktiv
-  const istGesaettigt = (i: number): boolean =>
-    !!begrenzung && (ergebnis.u[i] === begrenzung.uMin || ergebnis.u[i] === begrenzung.uMax)
-
-  const legende: { farbe: string; text: string; gestrichelt?: boolean }[] = [
-    { farbe: f.y, text: 'y(t) Regelgroesse' },
-    { farbe: f.w, text: 'w Sollwert', gestrichelt: true },
-  ]
-  if (schalter.stellgroesse) legende.push({ farbe: f.u, text: 'u(t) Stellgroesse' })
-  // Nur auffuehren, wenn die Begrenzung auch wirklich einmal gegriffen hat -
-  // sonst stand da ein Farbstrich zu einer Kurve, die es gar nicht gibt.
-  if (zeigeSaettigung && ergebnis.saettigungsAnteil > 0)
-    legende.push({ farbe: f.saettigung, text: 'u(t) in Saettigung' })
-  if (schalter.regelabweichung) legende.push({ farbe: f.e, text: 'e(t) Regelabweichung' })
-  if (zeigeOffen) legende.push({ farbe: f.offen, text: 'Strecke ohne Regler' })
-  if (tangente && schalter.offeneAntwort)
-    legende.push({ farbe: f.tangente, text: 'Wendetangente', gestrichelt: true })
-  snapshots.forEach((snap, i) =>
-    legende.push({ farbe: f.snapshots[i % f.snapshots.length], text: snapshotBezeichnung(i, snap.regler), gestrichelt: true }),
-  )
-
-  // Breite des Legendenkastens aus der laengsten Beschriftung geschaetzt.
-  // Eine echte Textmessung gaebe es nur ueber das DOM - die Zeichnung soll
-  // aber auch fuer den Export ohne Bildschirm richtig herauskommen.
-  // 5,4 px je Zeichen ist an den tatsaechlichen Textbreiten gemessen (11 px
-  // system-ui liegt zwischen 4,9 und 5,25) und laesst etwas Luft; 42 px sind
-  // Rand, Farbstrich und Abstand zum Text.
-  const legendeBreite = Math.min(
-    flaeche.breite - 8,
-    42 + Math.max(...legende.map((e) => e.text.length)) * 5.4,
-  )
 
   return (
     <svg
-      ref={svgRef}
-      viewBox={`0 0 ${BREITE} ${HOEHE}`}
-      width={BREITE}
-      height={HOEHE}
-      xmlns="http://www.w3.org/2000/svg"
-      className="diagramm"
-      role="img"
-      aria-label="Sprungantwort des Regelkreises"
-      onMouseMove={beiBewegung}
-      onMouseLeave={() => setZeiger(null)}
+      ref={svg} className="diagramm" role="img" aria-label={p.beschreibung}
+      viewBox={`0 0 ${W || 1} ${H || 1}`}
+      onPointerDown={runter} onPointerMove={bewegen} onPointerUp={hoch} onPointerCancel={hoch}
+      onDoubleClick={() => p.setZoom(null)}
     >
-      <rect x={0} y={0} width={BREITE} height={HOEHE} fill={f.grund} />
-
-      {/* Gitter */}
-      {xTicks.map((v) => (
-        <line
-          key={`gx${v}`}
-          x1={xAbb(v)}
-          y1={flaeche.y}
-          x2={xAbb(v)}
-          y2={flaeche.y + flaeche.hoehe}
-          stroke={f.gitter}
-          strokeWidth={1}
-        />
-      ))}
-      {yTicks.map((v) => (
-        <line
-          key={`gy${v}`}
-          x1={flaeche.x}
-          y1={yAbb(v)}
-          x2={flaeche.x + flaeche.breite}
-          y2={yAbb(v)}
-          stroke={f.gitter}
-          strokeWidth={1}
-        />
-      ))}
-
-      {/* Toleranzband */}
-      {schalter.toleranzband && Number.isFinite(kennwerte.bandbreite) && (
+      {W > 0 && (
         <>
-          <rect
-            x={flaeche.x}
-            y={yAbb(bandOben)}
-            width={flaeche.breite}
-            height={Math.max(0, yAbb(bandUnten) - yAbb(bandOben))}
-            fill={f.band}
-            fillOpacity={0.09}
-          />
-          <text
-            x={flaeche.x + flaeche.breite - 6}
-            y={yAbb(bandOben) - 4}
-            textAnchor="end"
-            fontSize={11}
-            fill={f.achse}
-            fontFamily="system-ui, sans-serif"
-          >
-            {`Toleranzband ±${(kennwerte.toleranz * 100).toLocaleString('de-DE')} %`}
-          </text>
+          <defs>
+            <clipPath id="flaeche"><rect x={ml} y={mt - 2} width={pw} height={ph + 4} /></clipPath>
+          </defs>
+          {ySchritte.map((v) => (
+            <g key={'y' + v}>
+              <line className="gitter" x1={ml} x2={ml + pw} y1={sy(v)} y2={sy(v)} />
+              <text className="beschr" x={ml - 8} y={sy(v) + 4} textAnchor="end">{zahl(v, yStellen)}</text>
+            </g>
+          ))}
+          {tSchritte.map((t) => (
+            <g key={'t' + t}>
+              <line className="gitter" x1={sx(t)} x2={sx(t)} y1={mt} y2={mt + ph} />
+              <text className="beschr" x={sx(t)} y={mt + ph + 16} textAnchor="middle">{zahl(t, tStellen)}</text>
+            </g>
+          ))}
+          {yMin <= 0 && yMax >= 0 && <line className="achse" x1={ml} x2={ml + pw} y1={sy(0)} y2={sy(0)} />}
+          <text className="einheit" x={ml} y={mt - 8}>{p.yName}</text>
+          <text className="einheit" x={ml + pw} y={mt - 8} textAnchor="end">t in s</text>
+
+          <g clipPath="url(#flaeche)">
+            {p.alte.map((a, i) => <path key={i} className={'k-alt-' + Math.min(i, 1)} d={pfad(a, a.aus)} />)}
+            <path className="k-ein" d={pfad(sim, sim.ein)} />
+            {p.zeigeStell && sim.stell && <path className="k-stell" d={pfad(sim, sim.stell)} />}
+            {konstruktion}
+            <path className="k-aus" d={pfad(sim, sim.aus)} />
+            {eigene}
+          </g>
+
+          {(['t1', 't2'] as const).map((k, i) => {
+            const t = p.cursor[k]
+            if (t < tVon || t > tBis) return null
+            const x = sx(t), y = sy(wertBei(sim, sim.aus, t))
+            return (
+              <g
+                key={k} data-ziel={k} tabIndex={0} role="slider" onKeyDown={taste(k)}
+                aria-label={`Cursor ${i + 1}`} aria-valuemin={0} aria-valuemax={sim.dauer} aria-valuenow={t}
+                aria-valuetext={`${zahl(t, 2)} Sekunden`}
+              >
+                <rect className="griff" x={x - 10} y={mt} width={20} height={ph + 40} />
+                <line className="cursor" x1={x} x2={x} y1={mt} y2={mt + ph + 24} />
+                <rect className="fahne" x={x - 10} y={mt + ph + 24} width={20} height={16} rx={4} />
+                <text className="fahne-text" x={x} y={mt + ph + 36} textAnchor="middle">{i + 1}</text>
+                <circle className="punkt" cx={x} cy={y} r={4} />
+              </g>
+            )
+          })}
+          {rahmen && <rect className="rahmen" x={Math.min(rahmen.a, rahmen.b)} y={mt} width={Math.abs(rahmen.b - rahmen.a)} height={ph} />}
         </>
-      )}
-
-      {/* Sollwert */}
-      <line
-        x1={flaeche.x}
-        y1={yAbb(ergebnis.sollwert)}
-        x2={flaeche.x + flaeche.breite}
-        y2={yAbb(ergebnis.sollwert)}
-        stroke={f.w}
-        strokeWidth={1.5}
-        strokeDasharray="6 4"
-      />
-
-      {/* Strecke ohne Regler */}
-      {zeigeOffen && (
-        <path
-          d={pfad(offen!.t, offen!.y, xAbb, yAbb, tEnde)}
-          fill="none"
-          stroke={f.offen}
-          strokeWidth={1.5}
-        />
-      )}
-
-      {/* Wendetangente */}
-      {tangente && schalter.offeneAntwort && (
-        <g>
-          <line
-            x1={xAbb(Math.max(0, tangente.tu))}
-            y1={yAbb(0)}
-            x2={xAbb(Math.min(tEnde, tangente.tu + tangente.tg))}
-            y2={yAbb(Math.min(tangente.yEnd, tangente.steigung * Math.min(tEnde - tangente.tu, tangente.tg)))}
-            stroke={f.tangente}
-            strokeWidth={1.5}
-            strokeDasharray="5 4"
-          />
-          <line
-            x1={xAbb(tangente.tu)}
-            y1={flaeche.y + flaeche.hoehe}
-            x2={xAbb(tangente.tu)}
-            y2={yAbb(0)}
-            stroke={f.tangente}
-            strokeWidth={1}
-            strokeDasharray="2 3"
-          />
-          <line
-            x1={xAbb(tangente.tu + tangente.tg)}
-            y1={flaeche.y + flaeche.hoehe}
-            x2={xAbb(tangente.tu + tangente.tg)}
-            y2={yAbb(tangente.yEnd)}
-            stroke={f.tangente}
-            strokeWidth={1}
-            strokeDasharray="2 3"
-          />
-          <text
-            x={xAbb(tangente.tu)}
-            y={flaeche.y + flaeche.hoehe + 28}
-            textAnchor="middle"
-            fontSize={11}
-            fill={f.tangente}
-            fontFamily="system-ui, sans-serif"
-          >
-            Tu
-          </text>
-          <text
-            x={xAbb(tangente.tu + tangente.tg)}
-            y={flaeche.y + flaeche.hoehe + 28}
-            textAnchor="middle"
-            fontSize={11}
-            fill={f.tangente}
-            fontFamily="system-ui, sans-serif"
-          >
-            Tu+Tg
-          </text>
-        </g>
-      )}
-
-      {/* Regelabweichung */}
-      {schalter.regelabweichung && (
-        <path
-          d={pfad(ergebnis.t, ergebnis.e, xAbb, yAbb, tEnde)}
-          fill="none"
-          stroke={f.e}
-          strokeWidth={1.6}
-        />
-      )}
-
-      {/* Stellgroesse auf der rechten Achse */}
-      {schalter.stellgroesse && (
-        <path
-          d={
-            zeigeSaettigung
-              ? pfadSegmente(ergebnis.t, ergebnis.u, xAbb, uAbb, tEnde, (i) => !istGesaettigt(i))
-              : pfad(ergebnis.t, ergebnis.u, xAbb, uAbb, tEnde)
-          }
-          fill="none"
-          stroke={f.u}
-          strokeWidth={1.6}
-          strokeOpacity={0.9}
-        />
-      )}
-      {zeigeSaettigung && (
-        <path
-          d={pfadSegmente(ergebnis.t, ergebnis.u, xAbb, uAbb, tEnde, istGesaettigt)}
-          fill="none"
-          stroke={f.saettigung}
-          strokeWidth={2.2}
-        />
-      )}
-
-      {/* Snapshots: eingefrorene Kurven frueherer Einstellungen zum Vergleich */}
-      {snapshots.map((snap, i) => (
-        <path
-          key={snap.id}
-          d={pfad(snap.t, snap.y, xAbb, yAbb, tEnde)}
-          fill="none"
-          stroke={f.snapshots[i % f.snapshots.length]}
-          strokeWidth={1.8}
-          strokeOpacity={0.75}
-          strokeDasharray="7 4"
-        />
-      ))}
-
-      {/* Regelgroesse */}
-      <path d={pfad(ergebnis.t, ergebnis.y, xAbb, yAbb, tEnde)} fill="none" stroke={f.y} strokeWidth={2.4} />
-
-      {/* Kennwert-Marken */}
-      {schalter.marken && (
-        <g>
-          {kennwerte.ueberschwingen !== null && kennwerte.ueberschwingen > 0.1 && (
-            <>
-              <circle cx={xAbb(kennwerte.tExtrem)} cy={yAbb(kennwerte.yExtrem)} r={4} fill={f.y} />
-              <text
-                x={xAbb(kennwerte.tExtrem) + 8}
-                y={yAbb(kennwerte.yExtrem) - 6}
-                fontSize={11}
-                fill={f.text}
-                fontFamily="system-ui, sans-serif"
-              >
-                {`ü = ${knapp(kennwerte.ueberschwingen)} %`}
-              </text>
-            </>
-          )}
-          {kennwerte.ausregelzeit !== null && (
-            <>
-              <line
-                x1={xAbb(kennwerte.ausregelzeit)}
-                y1={flaeche.y}
-                x2={xAbb(kennwerte.ausregelzeit)}
-                y2={flaeche.y + flaeche.hoehe}
-                stroke={f.achse}
-                strokeWidth={1}
-                strokeDasharray="3 3"
-              />
-              <text
-                x={xAbb(kennwerte.ausregelzeit) + 5}
-                y={flaeche.y + 14}
-                fontSize={11}
-                fill={f.achse}
-                fontFamily="system-ui, sans-serif"
-              >
-                Ausregelzeit
-              </text>
-            </>
-          )}
-          {stoerung && stoerung.dz !== 0 && stoerung.tz >= 0 && stoerung.tz <= tEnde && (
-            <>
-              <line
-                x1={xAbb(stoerung.tz)}
-                y1={flaeche.y}
-                x2={xAbb(stoerung.tz)}
-                y2={flaeche.y + flaeche.hoehe}
-                stroke={f.stoerung}
-                strokeWidth={1.5}
-                strokeDasharray="6 3"
-              />
-              <text
-                x={xAbb(stoerung.tz) + 5}
-                y={flaeche.y + flaeche.hoehe - 8}
-                fontSize={11}
-                fill={f.stoerung}
-                fontFamily="system-ui, sans-serif"
-              >
-                Stoersprung
-              </text>
-            </>
-          )}
-        </g>
-      )}
-
-      {/* Achsen */}
-      <line
-        x1={flaeche.x}
-        y1={flaeche.y + flaeche.hoehe}
-        x2={flaeche.x + flaeche.breite}
-        y2={flaeche.y + flaeche.hoehe}
-        stroke={f.achse}
-        strokeWidth={1.5}
-      />
-      <line x1={flaeche.x} y1={flaeche.y} x2={flaeche.x} y2={flaeche.y + flaeche.hoehe} stroke={f.achse} strokeWidth={1.5} />
-      {schalter.stellgroesse && (
-        <line
-          x1={flaeche.x + flaeche.breite}
-          y1={flaeche.y}
-          x2={flaeche.x + flaeche.breite}
-          y2={flaeche.y + flaeche.hoehe}
-          stroke={f.u}
-          strokeWidth={1.5}
-        />
-      )}
-
-      {xTicks.map((v) => (
-        <text
-          key={`tx${v}`}
-          x={xAbb(v)}
-          y={flaeche.y + flaeche.hoehe + 16}
-          textAnchor="middle"
-          fontSize={11}
-          fill={f.achse}
-          fontFamily="system-ui, sans-serif"
-        >
-          {v.toLocaleString('de-DE', { maximumFractionDigits: 3 })}
-        </text>
-      ))}
-      {yTicks.map((v) => (
-        <text
-          key={`ty${v}`}
-          x={flaeche.x - 8}
-          y={yAbb(v) + 4}
-          textAnchor="end"
-          fontSize={11}
-          fill={f.achse}
-          fontFamily="system-ui, sans-serif"
-        >
-          {v.toLocaleString('de-DE', { maximumFractionDigits: 3 })}
-        </text>
-      ))}
-      {uTicks.map((v) => (
-        <text
-          key={`tu${v}`}
-          x={flaeche.x + flaeche.breite + 8}
-          y={uAbb(v) + 4}
-          textAnchor="start"
-          fontSize={11}
-          fill={f.u}
-          fontFamily="system-ui, sans-serif"
-        >
-          {v.toLocaleString('de-DE', { maximumFractionDigits: 3 })}
-        </text>
-      ))}
-
-      <text
-        x={flaeche.x + flaeche.breite / 2}
-        y={HOEHE - 6}
-        textAnchor="middle"
-        fontSize={12}
-        fill={f.text}
-        fontFamily="system-ui, sans-serif"
-      >
-        t in s
-      </text>
-      <text
-        x={14}
-        y={flaeche.y + flaeche.hoehe / 2}
-        textAnchor="middle"
-        fontSize={12}
-        fill={f.text}
-        fontFamily="system-ui, sans-serif"
-        transform={`rotate(-90 14 ${flaeche.y + flaeche.hoehe / 2})`}
-      >
-        y, w
-      </text>
-      {schalter.stellgroesse && (
-        <text
-          x={BREITE - 12}
-          y={flaeche.y + flaeche.hoehe / 2}
-          textAnchor="middle"
-          fontSize={12}
-          fill={f.u}
-          fontFamily="system-ui, sans-serif"
-          transform={`rotate(-90 ${BREITE - 12} ${flaeche.y + flaeche.hoehe / 2})`}
-        >
-          u
-        </text>
-      )}
-
-      {/* Legende. Der Kasten darunter ist noetig, weil die Eintraege sonst
-          mitten in den Kurven stehen - mit allen Schaltern an und vier
-          Snapshots sind das zwoelf Zeilen quer ueber die Zeichenflaeche. */}
-      <g>
-        <rect
-          x={flaeche.x + 4}
-          y={flaeche.y + 4}
-          width={legendeBreite}
-          height={legende.length * 16 + 8}
-          rx={4}
-          fill={f.grund}
-          fillOpacity={0.88}
-          stroke={f.gitter}
-        />
-        {legende.map((eintrag, i) => (
-          <g key={eintrag.text} transform={`translate(${flaeche.x + 12} ${flaeche.y + 18 + i * 16})`}>
-            <line
-              x1={0}
-              y1={-4}
-              x2={18}
-              y2={-4}
-              stroke={eintrag.farbe}
-              strokeWidth={2.4}
-              strokeDasharray={eintrag.gestrichelt ? '5 3' : undefined}
-            />
-            <text x={24} y={0} fontSize={11} fill={f.text} fontFamily="system-ui, sans-serif">
-              {eintrag.text}
-            </text>
-          </g>
-        ))}
-      </g>
-
-      {/* Fadenkreuz - gehoert nicht in den Export */}
-      {!fuerExport && zeigerIndex !== null && (
-        <g data-export="aus">
-          <line
-            x1={xAbb(ergebnis.t[zeigerIndex])}
-            y1={flaeche.y}
-            x2={xAbb(ergebnis.t[zeigerIndex])}
-            y2={flaeche.y + flaeche.hoehe}
-            stroke={f.achse}
-            strokeWidth={1}
-          />
-          <circle cx={xAbb(ergebnis.t[zeigerIndex])} cy={yAbb(ergebnis.y[zeigerIndex])} r={3.5} fill={f.y} />
-          <g
-            transform={`translate(${Math.min(
-              xAbb(ergebnis.t[zeigerIndex]) + 10,
-              flaeche.x + flaeche.breite - 150,
-            )} ${flaeche.y + flaeche.hoehe - 74})`}
-          >
-            <rect width={148} height={66} rx={4} fill={f.grund} stroke={f.gitter} />
-            <text x={8} y={18} fontSize={11} fill={f.text} fontFamily="system-ui, sans-serif">
-              {`t = ${knapp(ergebnis.t[zeigerIndex])} s`}
-            </text>
-            <text x={8} y={34} fontSize={11} fill={f.y} fontFamily="system-ui, sans-serif">
-              {`y = ${knapp(ergebnis.y[zeigerIndex])}`}
-            </text>
-            <text x={8} y={50} fontSize={11} fill={f.u} fontFamily="system-ui, sans-serif">
-              {`u = ${knapp(ergebnis.u[zeigerIndex])}`}
-            </text>
-            <text x={8} y={62} fontSize={11} fill={f.e} fontFamily="system-ui, sans-serif">
-              {`e = ${knapp(ergebnis.e[zeigerIndex])}`}
-            </text>
-          </g>
-        </g>
       )}
     </svg>
   )
