@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entwurf A · Wirkungsplan oben</title>
+<link rel="stylesheet" href="gemeinsam.css">
+<style>
+  .seite { max-width: 1440px; margin: 0 auto; padding: 24px; display: grid; gap: 16px; }
+  .seite > *, .raster > * { min-width: 0; }
+
+  .plan-karte { padding: 16px 20px 20px; }
+  .plan-kopf { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .plan-kopf select { height: 28px; border: 1px solid var(--linie-stark); border-radius: 6px; background: var(--grund); padding: 0 8px; font-size: 13px; }
+  .plan-kopf .vorlage { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
+
+  .plan { position: relative; display: flex; align-items: center; flex-wrap: wrap; row-gap: 12px; }
+  .plan.kreis { padding-bottom: 32px; }
+  .plan .verbindung { color: var(--text-3); display: flex; padding: 0 4px; }
+  .block {
+    display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 14px 0 10px;
+    border: 1px solid var(--linie-stark); border-radius: 10px; background: var(--flaeche);
+    text-align: left; transition: border-color 140ms var(--kurve), background-color 140ms var(--kurve);
+  }
+  .block:hover { background: var(--erhoeht); }
+  .block[aria-pressed="true"] { border-color: var(--akzent); background: var(--akzent-flaeche); }
+  .block .name { font-size: 13px; font-weight: 500; line-height: 16px; display: block; }
+  .block .param { font: 12px/16px var(--mono); color: var(--text-2); display: block; white-space: nowrap; }
+  .block.fest { background: var(--grund); cursor: default; }
+  .block.fest:hover { background: var(--grund); }
+  .plus-block { height: 52px; width: 52px; border: 1px dashed var(--linie-stark); border-radius: 10px; background: transparent; color: var(--text-2); display: grid; place-items: center; }
+  .plus-block:hover { color: var(--akzent); border-color: var(--akzent); }
+  .plus-block svg { width: 18px; height: 18px; }
+  .summe { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--linie-stark); display: grid; place-items: center; font: 500 13px var(--mono); color: var(--text-2); flex: none; }
+  .rueck { position: absolute; border: 1px solid var(--text-3); border-top: 0; height: 22px; border-radius: 0 0 6px 6px; pointer-events: none; }
+  .rueck span { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: var(--flaeche); padding: 0 8px; font-size: 12px; color: var(--text-3); }
+
+  .inspektor { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--linie); display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px 32px; align-items: end; }
+  .inspektor .ueber { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; }
+  .inspektor .ueber h3 { font-size: 14px; font-weight: 500; }
+  .inspektor .ueber .knopf { margin-left: auto; }
+
+  .raster { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+  .diagramm-karte { padding: 16px 16px 8px; }
+  .diagramm-kopf { display: flex; align-items: center; gap: 20px; padding: 0 4px 8px; }
+  .legende { display: flex; gap: 16px; font-size: 13px; color: var(--text-2); }
+  .legende i { display: inline-block; width: 16px; height: 2px; vertical-align: 4px; margin-right: 6px; border-radius: 1px; }
+  .diagramm-kopf .schalter-zeile { margin-left: auto; }
+  .diagramm { height: 440px; }
+
+  .seitenspalte { display: grid; gap: 16px; }
+  .seitenspalte .karte { padding: 16px 20px; }
+  .seitenspalte h2 { margin-bottom: 8px; }
+  .seitenspalte .hinweis { margin-top: 12px; }
+  .zeile-knopf { margin-top: 12px; }
+
+  @media (max-width: 900px) {
+    .raster { grid-template-columns: 1fr; }
+    .diagramm { height: 300px; }
+    .kopf { padding: 0 16px; gap: 12px; }
+    .kopf h1, .kopf .rechts .text, .zurueck .text { display: none; }
+    .seite { padding: 16px; }
+    .plan { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+    .plan.kreis { padding-bottom: 32px; }
+  }
+</style>
+</head>
+<body>
+<header class="kopf">
+  <a class="zurueck" href="index.html">‹<span class="text"> Entwürfe</span></a>
+  <h1>Regelstrecke</h1>
+  <div class="seg" id="modus" role="group" aria-label="Ansicht">
+    <button type="button" aria-pressed="true" data-modus="strecke">Strecke</button>
+    <button type="button" aria-pressed="false" data-modus="kreis">Regelkreis</button>
+  </div>
+  <div class="rechts">
+    <a class="knopf" href="c-schritte.html#ablesen">Aufgabe</a>
+    <button class="knopf" type="button" id="merken"><span class="text">Kurve merken</span></button>
+  </div>
+</header>
+
+<main class="seite">
+  <section class="karte plan-karte" aria-label="Wirkungsplan">
+    <div class="plan-kopf">
+      <h2>Wirkungsplan</h2>
+      <label class="vorlage">Vorlage
+        <select id="vorlage"></select>
+      </label>
+    </div>
+    <div class="plan" id="plan"></div>
+    <div class="inspektor" id="inspektor"></div>
+  </section>
+
+  <div class="raster">
+    <section class="karte diagramm-karte" aria-label="Sprungantwort">
+      <div class="diagramm-kopf">
+        <div class="legende" id="legende"></div>
+        <label class="schalter-zeile" id="tangente-zeile"><input type="checkbox" class="schalter" id="tangente" checked> Wendetangente</label>
+      </div>
+      <svg class="diagramm" id="dia" role="img" aria-label="Sprungantwort der Strecke"></svg>
+    </section>
+
+    <aside class="seitenspalte">
+      <section class="karte">
+        <h2>Kennwerte</h2>
+        <dl class="werte" id="kennwerte"></dl>
+        <p class="hinweis" id="urteil"></p>
+      </section>
+      <section class="karte">
+        <h2>Messung</h2>
+        <table class="mess" id="mess"></table>
+        <p class="hinweis" style="margin-top:12px">Cursor 1 und 2 im Diagramm ziehen</p>
+      </section>
+      <section class="karte" id="gemerkt-karte" hidden>
+        <h2>Gemerkte Kurven</h2>
+        <dl class="werte" id="gemerkt"></dl>
+        <button class="knopf leise zeile-knopf" type="button" id="leeren">Alle entfernen</button>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<script src="gemeinsam.js"></script>
+<script>
+  document.getElementById('merken').innerHTML = ICON.merken + '<span class="text">Kurve merken</span>'
+
+  const zustand = {
+    vorlage: 'PTnTt',
+    bloecke: kopie(VORLAGEN.PTnTt.bloecke),
+    regler: { art: 'Regler', kp: 1, tn: 8 },
+    modus: 'strecke',
+    auswahl: 0,
+    cursor: { t1: 6, t2: 18 },
+    alte: [],
+  }
+
+  const sel = document.getElementById('vorlage')
+  sel.innerHTML = Object.entries(VORLAGEN).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('')
+  sel.value = zustand.vorlage
+  sel.addEventListener('change', () => {
+    zustand.vorlage = sel.value
+    zustand.bloecke = kopie(VORLAGEN[sel.value].bloecke)
+    zustand.auswahl = 0
+    zustand.alte = []
+    const d = VORLAGEN[sel.value].dauer
+    zustand.cursor = { t1: Math.round(d * 0.15), t2: Math.round(d * 0.45) }
+    alles()
+  })
+
+  document.querySelectorAll('#modus button').forEach((b) => b.addEventListener('click', () => {
+    zustand.modus = b.dataset.modus
+    document.querySelectorAll('#modus button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
+    zustand.auswahl = zustand.modus === 'kreis' ? 'regler' : 0
+    alles()
+  }))
+
+  function planZeichnen() {
+    const plan = document.getElementById('plan')
+    const kreis = zustand.modus === 'kreis'
+    plan.classList.toggle('kreis', kreis)
+    const block = (art, titel, param, idx, fest) =>
+      `<button type="button" class="block${fest ? ' fest' : ''}" ${fest ? 'tabindex="-1"' : `data-idx="${idx}" aria-pressed="${zustand.auswahl === idx}"`}>
+        ${symbol(art)}<span><span class="name">${titel}</span><span class="param">${param}</span></span></button>`
+    const pfeil = `<span class="verbindung">${ICON.pfeil}</span>`
+    let h = kreis
+      ? block('Sprung', 'Sollwert w', '1 V bei 2 s', null, true) + pfeil + '<span class="summe" id="summe">−</span>' + pfeil +
+        block('Regler', 'PI-Regler', kurztext(zustand.regler), 'regler') + pfeil
+      : block('Sprung', 'Sprung y', '1 V bei 2 s', null, true) + pfeil
+    zustand.bloecke.forEach((b, i) => { h += block(b.art, BLOCKARTEN[b.art].name, kurztext(b), i) + pfeil })
+    h += `<button type="button" class="plus-block" id="plus" aria-label="Block anhängen">${ICON.plus}</button>` + pfeil
+    h += `<span id="ende">${block('Anzeige', 'Anzeige', 'x(t)', null, true)}</span>`
+    if (kreis) h += '<div class="rueck" id="rueck"><span>Rückführung x</span></div>'
+    plan.innerHTML = h
+    plan.querySelectorAll('[data-idx]').forEach((el) => el.addEventListener('click', () => {
+      const v = el.dataset.idx
+      zustand.auswahl = v === 'regler' ? 'regler' : Number(v)
+      planZeichnen(); inspektorZeichnen()
+    }))
+    document.getElementById('plus').addEventListener('click', () => {
+      zustand.bloecke.push({ art: 'PT1', k: 1, t: 1 })
+      zustand.auswahl = zustand.bloecke.length - 1
+      alles()
+    })
+    if (kreis) {
+      const r = plan.getBoundingClientRect()
+      const a = document.getElementById('summe').getBoundingClientRect()
+      const e = document.getElementById('ende').getBoundingClientRect()
+      const rueck = document.getElementById('rueck')
+      rueck.style.left = (a.left + a.width / 2 - r.left) + 'px'
+      rueck.style.width = (e.left + e.width / 2 - a.left - a.width / 2) + 'px'
+      rueck.style.top = (a.bottom - r.top) + 'px'
+      rueck.style.height = (r.bottom - a.bottom - 6) + 'px'
+    }
+  }
+
+  function inspektorZeichnen() {
+    const ins = document.getElementById('inspektor')
+    const b = zustand.auswahl === 'regler' ? zustand.regler : zustand.bloecke[zustand.auswahl]
+    if (!b) { ins.innerHTML = ''; return }
+    const loeschbar = zustand.auswahl !== 'regler' && zustand.bloecke.length > 1
+    const chr = zustand.auswahl === 'regler'
+      ? '<button class="knopf" type="button" id="chr">Nach Chien/Hrones/Reswick</button>'
+      : `<select id="art" aria-label="Blockart" style="height:28px;border:1px solid var(--linie-stark);border-radius:6px;background:var(--grund);padding:0 8px;font-size:13px">
+          ${['P', 'PT1', 'PT2s', 'I', 'Tt'].map((a) => `<option value="${a}" ${a === b.art ? 'selected' : ''}>${BLOCKARTEN[a].name}</option>`).join('')}</select>`
+    ins.innerHTML = `<div class="ueber">${symbol(b.art)}<h3>${BLOCKARTEN[b.art].name}</h3>${chr}
+      ${loeschbar ? '<button class="knopf leise" type="button" id="weg">Block entfernen</button>' : ''}</div>` + felderHtml(b)
+    felderBinden(ins, b, () => { planZeichnen(); rechnen() })
+    document.getElementById('weg')?.addEventListener('click', () => {
+      zustand.bloecke.splice(zustand.auswahl, 1)
+      zustand.auswahl = Math.max(0, zustand.auswahl - 1)
+      alles()
+    })
+    document.getElementById('art')?.addEventListener('change', (ev) => {
+      const art = ev.target.value
+      const neu = { art, k: b.k ?? 1, t: b.t ?? 2, d: 0.3 }
+      zustand.bloecke[zustand.auswahl] = neu
+      alles()
+    })
+    document.getElementById('chr')?.addEventListener('click', () => {
+      const s = simuliere(zustand.bloecke, { dauer: VORLAGEN[zustand.vorlage].dauer })
+      Object.assign(zustand.regler, chienHronesReswick(kennwerte(s, zustand.bloecke)))
+      zustand.regler.kp = Math.round(zustand.regler.kp * 100) / 100
+      zustand.regler.tn = Math.round(zustand.regler.tn * 2) / 2
+      alles()
+    })
+  }
+
+  function rechnen() {
+    const dauer = VORLAGEN[zustand.vorlage].dauer * (zustand.modus === 'kreis' ? 1.5 : 1)
+    const kreis = zustand.modus === 'kreis'
+    const sim = kreis ? simuliereKreis(zustand.bloecke, zustand.regler, { dauer }) : simuliere(zustand.bloecke, { dauer })
+    zustand.sim = sim
+    const kw = kreis ? null : kennwerte(sim, zustand.bloecke)
+    document.getElementById('tangente-zeile').hidden = kreis
+    document.getElementById('legende').innerHTML = kreis
+      ? '<span><i style="background:var(--kurve-ein)"></i>Sollwert w(t)</span><span><i style="background:var(--akzent)"></i>Regelgröße x(t)</span>'
+      : '<span><i style="background:var(--kurve-ein)"></i>Stellgröße y(t)</span><span><i style="background:var(--akzent)"></i>Regelgröße x(t)</span>'
+
+    diagramm(document.getElementById('dia'), {
+      sim, kw, alte: zustand.alte.filter((a) => a.modus === zustand.modus).map((a) => a.sim),
+      tangente: document.getElementById('tangente').checked,
+      yEinheit: kreis ? 'w(t), x(t) in V' : 'y(t), x(t) in V',
+      cursor: zustand.cursor,
+      beiCursor: () => { document.getElementById('mess').innerHTML = messTabelle(sim, zustand.cursor) },
+    })
+    document.getElementById('mess').innerHTML = messTabelle(sim, zustand.cursor)
+
+    const dl = document.getElementById('kennwerte')
+    if (kreis) {
+      const k = kennwerteKreis(sim)
+      dl.innerHTML = `<dt>Überschwingen</dt><dd>${zahl(k.ueber, 1)} %</dd>
+        <dt>Ausregelzeit<small>±5 %</small></dt><dd>${zahl(k.aus, 1)} s</dd>
+        <dt>Bleibende Abweichung</dt><dd>${zahl(k.bleibend, 3)} V</dd>`
+      document.getElementById('urteil').textContent = k.ueber < 1
+        ? 'Läuft ohne nennenswertes Überschwingen auf den Sollwert.'
+        : `Schwingt ${zahl(k.ueber, 0)} % über und steht nach ${zahl(k.aus, 1)} s.`
+    } else if (kw.integrierend) {
+      dl.innerHTML = `<dt>Steigung</dt><dd>${zahl(kw.m, 3)} V/s</dd>
+        <dt>Integrierbeiwert Ki</dt><dd>${zahl(kw.ki, 3)} 1/s</dd>
+        <dt>Verzugszeit Tu</dt><dd>${zahl(kw.tu, 2)} s</dd>`
+      document.getElementById('urteil').textContent = urteil(kw)
+    } else {
+      dl.innerHTML = `<dt>Übertragungsbeiwert Ks</dt><dd>${zahl(kw.ks, 2)}</dd>
+        <dt>Verzugszeit Tu</dt><dd>${zahl(kw.tu, 2)} s</dd>
+        <dt>Ausgleichszeit Tg</dt><dd>${kw.sprunghaft ? '–' : zahl(kw.tg, 2) + ' s'}</dd>
+        ${kw.tt ? `<dt>davon Totzeit Tt</dt><dd>${zahl(kw.tt, 2)} s</dd>` : ''}`
+      document.getElementById('urteil').textContent = urteil(kw)
+    }
+
+    const karte = document.getElementById('gemerkt-karte')
+    karte.hidden = zustand.alte.length === 0
+    document.getElementById('gemerkt').innerHTML = zustand.alte.map((a, i) =>
+      `<dt><span class="marke" style="background:var(--kurve-alt-${i === 0 ? 1 : 2})"></span>Lauf ${i + 1}</dt><dd style="font-size:12px">${a.text}</dd>`).join('')
+  }
+
+  document.getElementById('tangente').addEventListener('change', rechnen)
+  document.getElementById('merken').addEventListener('click', () => {
+    const b = zustand.modus === 'kreis' ? zustand.regler : zustand.bloecke[zustand.bloecke.length - 1]
+    zustand.alte.unshift({ sim: zustand.sim, modus: zustand.modus, text: kurztext(b) })
+    zustand.alte = zustand.alte.slice(0, 2)
+    rechnen()
+  })
+  document.getElementById('leeren').addEventListener('click', () => { zustand.alte = []; rechnen() })
+
+  function alles() { planZeichnen(); inspektorZeichnen(); rechnen() }
+  alles()
+  addEventListener('resize', planZeichnen)
+</script>
+</body>
+</html>

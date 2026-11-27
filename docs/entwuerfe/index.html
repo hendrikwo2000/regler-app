@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entwürfe Regelstrecke</title>
+<link rel="stylesheet" href="gemeinsam.css">
+<style>
+  .seite { max-width: 960px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1 { font-size: 32px; line-height: 38px; font-weight: 500; letter-spacing: -0.01em; }
+  .unter { color: var(--text-2); font-size: 16px; line-height: 24px; margin-top: 8px; max-width: 60ch; }
+  section { margin-top: 48px; }
+  section > h2 { font-size: 15px; color: var(--text); margin-bottom: 12px; }
+
+  .entwuerfe { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .entwurf { display: grid; gap: 6px; padding: 20px; text-decoration: none; color: var(--text); transition: border-color 140ms var(--kurve); }
+  .entwurf:hover { border-color: var(--linie-stark); }
+  .entwurf .buchst { font: 500 13px var(--mono); color: var(--text-3); }
+  .entwurf .name { font-size: 16px; font-weight: 500; }
+  .entwurf p { font-size: 13px; line-height: 19px; color: var(--text-2); }
+  .entwurf .los { margin-top: 8px; color: var(--akzent); font-size: 13px; }
+  .skizze { height: 92px; border-radius: 8px; background: var(--grund); border: 1px solid var(--linie); margin-bottom: 8px; position: relative; overflow: hidden; }
+  .skizze i { position: absolute; background: var(--erhoeht); border-radius: 4px; }
+  .skizze i.k { background: var(--akzent-flaeche); border: 1px solid color-mix(in srgb, var(--akzent) 40%, transparent); }
+
+  .richtung { display: grid; grid-template-columns: 140px 1fr; margin: 0; }
+  .richtung dt, .richtung dd { margin: 0; padding: 10px 0; border-top: 1px solid var(--linie); }
+  .richtung dt { color: var(--text-2); }
+
+  .befund { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 32px; }
+  .befund li { break-inside: avoid; padding: 8px 0; border-top: 1px solid var(--linie); font-size: 14px; }
+  .befund li span { display: block; color: var(--text-3); font-size: 12px; }
+
+  .fliesstext { color: var(--text-2); max-width: 70ch; font-size: 14px; line-height: 21px; }
+  .fliesstext + .fliesstext { margin-top: 8px; }
+  .fuss { margin-top: 64px; font-size: 12px; color: var(--text-3); }
+
+  @media (max-width: 760px) {
+    .seite { padding: 32px 16px 64px; }
+    .entwuerfe { grid-template-columns: 1fr; }
+    .befund { columns: 1; }
+    .richtung { grid-template-columns: 1fr; }
+    .richtung dd { border-top: 0; padding-top: 0; }
+  }
+</style>
+</head>
+<body>
+<main class="seite">
+  <h1>Regelstrecke, neu gedacht</h1>
+  <p class="unter">Drei Entwürfe für den Simulator. Strecke zuerst, Regler danach. Alle rechnen echt: Kurven, Wendetangente und Messcursor funktionieren, Werte lassen sich verändern.</p>
+
+  <section>
+    <h2>Die drei Entwürfe</h2>
+    <div class="entwuerfe">
+      <a class="karte entwurf" href="a-diagramm.html">
+        <div class="skizze" aria-hidden="true"><i style="left:8px;right:8px;top:8px;height:22px"></i><i class="k" style="left:8px;width:62%;top:36px;bottom:8px"></i><i style="right:8px;width:28%;top:36px;bottom:8px"></i></div>
+        <span class="buchst">A</span>
+        <span class="name">Wirkungsplan oben</span>
+        <p>Die Blockkette liegt wie in BORIS quer über dem Diagramm. Block antippen, darunter erscheinen seine Werte. Kennwerte und Messung rechts daneben.</p>
+        <span class="los">Ansehen ›</span>
+      </a>
+      <a class="karte entwurf" href="b-seitenleiste.html">
+        <div class="skizze" aria-hidden="true"><i style="left:8px;width:26%;top:8px;bottom:8px"></i><i class="k" style="left:32%;right:8px;top:8px;height:48px"></i><i style="left:32%;right:8px;top:62px;bottom:8px"></i></div>
+        <span class="buchst">B</span>
+        <span class="name">Seitenleiste</span>
+        <p>Aufgebaut wie eine Mac-App. Links Vorlagen, Wirkungsplan von oben nach unten und gemerkte Kurven. Rechts nur Diagramm und vier große Zahlen.</p>
+        <span class="los">Ansehen ›</span>
+      </a>
+      <a class="karte entwurf" href="c-schritte.html">
+        <div class="skizze" aria-hidden="true"><i style="left:8px;width:50%;top:8px;height:14px"></i><i class="k" style="left:8px;width:62%;top:28px;bottom:8px"></i><i style="right:8px;width:28%;top:28px;bottom:8px"></i></div>
+        <span class="buchst">C</span>
+        <span class="name">Schritt für Schritt</span>
+        <p>Geführt wie die Übungen: Strecke wählen, verdeckte Strecke ablesen und prüfen lassen, dann mit deinen Werten den Regler einstellen.</p>
+        <span class="los">Ansehen ›</span>
+      </a>
+    </div>
+  </section>
+
+  <section>
+    <h2>Richtung</h2>
+    <dl class="richtung">
+      <dt>Wofür</dt><dd>Regelstrecken simulieren und aus der Sprungantwort ihre Kennwerte ablesen, wie in LF08 mit BORIS</dd>
+      <dt>Charakter</dt><dd>genau, ruhig, nachvollziehbar</dd>
+      <dt>Welt</dt><dd>Messplatz und Tafelbild: Gitter, Messcursor, Maßlinien, Wirkungsplan nach DIN</dd>
+      <dt>Der eine Moment</dt><dd>Das Diagramm. Nur die Regelgröße ist farbig, Wendetangente gestrichelt, Tu und Tg als Maßlinien wie an der Tafel</dd>
+      <dt>Erkennungszeichen</dt><dd>Jeder Block trägt seine Sprungantwort als kleines Symbol, so wie im Wirkungsplan aus dem Unterricht</dd>
+    </dl>
+  </section>
+
+  <section>
+    <h2>Was an der jetzigen App nach KI aussieht</h2>
+    <ul class="befund">
+      <li>Alles ist gleich laut<span>Jeder Bereich ist eine dunkle Karte mit Rand, nichts tritt nach vorn</span></li>
+      <li>Diagramm zu klein<span>Das Wichtigste nimmt kaum ein Drittel der Fläche ein</span></li>
+      <li>Blau überall<span>Schieber, Ränder, Hinweiskasten, Knöpfe und Kurve teilen sich eine Farbe</span></li>
+      <li>Schieber-Wand<span>Drei PT1-Glieder mit je zwei Schiebern füllen die ganze linke Spalte</span></li>
+      <li>Formeltext als Deko<span>G(s) = K / (1 + T1·s) unter jedem Block, den man ohnehin kennt</span></li>
+      <li>Kennwerte als Kachelraster<span>Sechs gleich große Kästen ohne Rangfolge</span></li>
+      <li>Kein Messwerkzeug<span>Kein Cursor, keine Wendetangente zum Mitlesen, wie man es aus BORIS kennt</span></li>
+      <li>Streckenidentifikation fehlt als Ablauf<span>Die App startet beim geschlossenen Kreis, der Unterricht bei der Strecke</span></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Was rausfliegt</h2>
+    <p class="fliesstext">Schrittregler mit ESP32-Lüftersteuerung, Stellgrößenbegrenzung mit Anti-Windup, Störgrößensprung, Toleranzband-Wahl und der Export als CSV, SVG und PNG. Die Einstellregel nach Chien, Hrones und Reswick bleibt, weil sie direkt aus Tu und Tg folgt.</p>
+    <p class="fliesstext">Die Entwürfe sind Skizzen zum Anschauen. Die echte App bleibt bis zu deiner Wahl unverändert, ihre Rechnung in src/rechnen wird beim Umbau weiterverwendet.</p>
+  </section>
+
+  <p class="fuss">Gestaltet nach Apple Human Interface Guidelines und unslop von Damir Sokolovsky (@heydamir), CC BY 4.0</p>
+</main>
+</body>
+</html>

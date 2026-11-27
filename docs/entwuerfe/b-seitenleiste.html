@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entwurf B · Seitenleiste</title>
+<link rel="stylesheet" href="gemeinsam.css">
+<style>
+  body { height: 100vh; overflow: hidden; }
+  .app { display: grid; grid-template-columns: 280px minmax(0, 1fr); height: 100vh; }
+
+  .leiste { background: var(--grund); border-right: 1px solid var(--linie); overflow-y: auto; padding: 12px 12px 24px; }
+  .leiste .zurueck { display: inline-block; padding: 4px 8px 12px; }
+  .leiste h2 { padding: 24px 8px 8px; }
+  .leiste h2:first-of-type { padding-top: 8px; }
+  .eintrag {
+    display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 8px;
+    border: 0; border-radius: 8px; background: transparent; text-align: left;
+    transition: background-color 140ms var(--kurve);
+  }
+  .eintrag:hover { background: var(--erhoeht); }
+  .eintrag[aria-current="true"] { background: var(--flaeche); box-shadow: 0 0 0 1px var(--linie), var(--schatten); }
+  .eintrag .name { font-size: 14px; display: block; }
+  .eintrag .param { font: 12px/16px var(--mono); color: var(--text-2); display: block; }
+  .liste { display: grid; gap: 2px; }
+  .kette { position: relative; display: grid; gap: 2px; }
+  .kette .eintrag { padding-left: 8px; }
+  .glied { position: relative; }
+  .glied + .glied::before { content: ""; position: absolute; left: 21px; top: -4px; height: 6px; border-left: 1px solid var(--linie-stark); }
+  .details { margin: 4px 0 8px; padding: 12px; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 10px; display: grid; gap: 12px; }
+  .details .feld { grid-template-columns: 1fr 72px; }
+  .details .unten { display: flex; justify-content: space-between; }
+  .anhaengen { color: var(--akzent); }
+  .anhaengen svg { width: 16px; height: 16px; margin: 0 6px 0 6px; }
+  .gemerkt .eintrag { cursor: default; }
+  .gemerkt .eintrag:hover { background: transparent; }
+  .gemerkt input { margin-left: auto; }
+
+  .haupt { overflow-y: auto; }
+  .werkzeug { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 32px; border-bottom: 1px solid var(--linie);
+    background: color-mix(in srgb, var(--flaeche) 86%, transparent); backdrop-filter: saturate(180%) blur(16px); -webkit-backdrop-filter: saturate(180%) blur(16px); }
+  .werkzeug .titel { display: grid; }
+  .werkzeug .titel small { color: var(--text-2); font: 12px/16px var(--mono); }
+  .werkzeug .rechts { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .haupt-innen { padding: 24px 32px 48px; max-width: 1280px; display: grid; gap: 24px; }
+
+  .diagramm-block { display: grid; gap: 8px; }
+  .diagramm-kopf { display: flex; align-items: center; gap: 20px; }
+  .legende { display: flex; gap: 16px; font-size: 13px; color: var(--text-2); }
+  .legende i { display: inline-block; width: 16px; height: 2px; vertical-align: 4px; margin-right: 6px; border-radius: 1px; }
+  .diagramm-kopf .schalter-zeile { margin-left: auto; }
+  .diagramm { height: min(52vh, 480px); min-height: 300px; }
+
+  .zahlen { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .zahl-karte { padding: 14px 16px; }
+  .zahl-karte .bez { font-size: 13px; color: var(--text-2); }
+  .zahl-karte .wert { font: 500 28px/34px var(--mono); font-variant-numeric: tabular-nums; margin-top: 4px; letter-spacing: -0.01em; }
+  .zahl-karte .wert small { font-size: 15px; color: var(--text-2); font-weight: 400; margin-left: 2px; }
+  .zahl-karte .zusatz { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+
+  .unterteil { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  .unterteil .karte { padding: 16px 20px; }
+  .unterteil h2 { margin-bottom: 8px; }
+
+  @media (max-width: 900px) {
+    body { height: auto; overflow: auto; }
+    .app { grid-template-columns: minmax(0, 1fr); height: auto; }
+    .app > * { min-width: 0; }
+    .leiste { border-right: 0; border-bottom: 1px solid var(--linie); order: 2; }
+    .haupt { order: 1; overflow: visible; }
+    .werkzeug { padding: 0 16px; }
+    .werkzeug .titel small, .werkzeug .titel h1, #merken { display: none; }
+    .haupt-innen { padding: 16px; }
+    .zahlen { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .unterteil { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="leiste" aria-label="Strecke">
+    <a class="zurueck" href="index.html">‹ Entwürfe</a>
+    <h2>Vorlagen</h2>
+    <div class="liste" id="vorlagen"></div>
+
+    <h2>Wirkungsplan</h2>
+    <div class="kette" id="kette"></div>
+
+    <h2>Gemerkte Kurven</h2>
+    <div class="liste gemerkt" id="gemerkt"></div>
+  </nav>
+
+  <main class="haupt">
+    <header class="werkzeug">
+      <div class="titel"><h1 id="titel">P-Tn-Tt-Strecke</h1><small id="untertitel"></small></div>
+      <div class="rechts">
+        <div class="seg" id="modus" role="group" aria-label="Ansicht">
+          <button type="button" aria-pressed="true" data-modus="strecke">Strecke</button>
+          <button type="button" aria-pressed="false" data-modus="kreis">Regelkreis</button>
+        </div>
+        <a class="knopf" href="c-schritte.html#ablesen">Aufgabe</a>
+        <button class="knopf" type="button" id="merken">Kurve merken</button>
+      </div>
+    </header>
+
+    <div class="haupt-innen">
+      <section class="diagramm-block" aria-label="Sprungantwort">
+        <div class="diagramm-kopf">
+          <div class="legende" id="legende"></div>
+          <label class="schalter-zeile" id="tangente-zeile"><input type="checkbox" class="schalter" id="tangente" checked> Wendetangente</label>
+        </div>
+        <svg class="diagramm" id="dia" role="img" aria-label="Sprungantwort"></svg>
+      </section>
+
+      <section class="zahlen" id="zahlen" aria-label="Kennwerte"></section>
+
+      <div class="unterteil">
+        <section class="karte">
+          <h2>Messung</h2>
+          <table class="mess" id="mess"></table>
+        </section>
+        <section class="karte">
+          <h2>Einordnung</h2>
+          <p class="hinweis" id="urteil" style="font-size:14px;line-height:20px;color:var(--text)"></p>
+          <p class="hinweis" id="urteil-2" style="margin-top:8px"></p>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="gemeinsam.js"></script>
+<script>
+  const zustand = {
+    vorlage: 'PTnTt', bloecke: kopie(VORLAGEN.PTnTt.bloecke),
+    regler: { art: 'Regler', kp: 1, tn: 8 },
+    modus: 'strecke', offen: 2, cursor: { t1: 6, t2: 18 },
+    alte: [
+      { name: 'Ohne Totzeit', sim: simuliere(VORLAGEN.PTn.bloecke, { dauer: 40 }), an: true },
+    ],
+  }
+
+  function vorlagenZeichnen() {
+    const el = document.getElementById('vorlagen')
+    el.innerHTML = Object.entries(VORLAGEN).map(([k, v]) =>
+      `<button type="button" class="eintrag" data-vorlage="${k}" aria-current="${k === zustand.vorlage}">${symbol(v.bloecke[v.bloecke.length - 1].art === 'Tt' ? 'Tt' : v.bloecke[0].art)}<span class="name">${v.name}</span></button>`).join('')
+    el.querySelectorAll('[data-vorlage]').forEach((b) => b.addEventListener('click', () => {
+      zustand.vorlage = b.dataset.vorlage
+      zustand.bloecke = kopie(VORLAGEN[zustand.vorlage].bloecke)
+      zustand.offen = 0
+      const d = VORLAGEN[zustand.vorlage].dauer
+      zustand.cursor = { t1: Math.round(d * 0.15), t2: Math.round(d * 0.45) }
+      zustand.alte = []
+      alles()
+    }))
+  }
+
+  function ketteZeichnen() {
+    const el = document.getElementById('kette')
+    const kreis = zustand.modus === 'kreis'
+    const glieder = kreis ? [zustand.regler, ...zustand.bloecke] : zustand.bloecke
+    let h = `<div class="glied"><div class="eintrag" style="cursor:default">${symbol('Sprung')}<span><span class="name">${kreis ? 'Sollwert w' : 'Sprung y'}</span><span class="param">1 V bei 2 s</span></span></div></div>`
+    glieder.forEach((b, i) => {
+      const offen = zustand.offen === i
+      h += `<div class="glied"><button type="button" class="eintrag" data-i="${i}" aria-current="${offen}" aria-expanded="${offen}">${symbol(b.art)}<span><span class="name">${BLOCKARTEN[b.art].name}</span><span class="param">${kurztext(b)}</span></span></button>`
+      if (offen) {
+        const loeschbar = b.art !== 'Regler' && zustand.bloecke.length > 1
+        h += `<div class="details" id="details">${felderHtml(b)}<div class="unten">
+          ${b.art === 'Regler' ? '<button class="knopf" type="button" id="chr">Nach Chien/Hrones/Reswick</button>' : ''}
+          ${loeschbar ? '<button class="knopf leise" type="button" id="weg">Entfernen</button>' : ''}</div></div>`
+      }
+      h += '</div>'
+    })
+    h += `<div class="glied"><button type="button" class="eintrag anhaengen" id="plus">${ICON.plus}<span class="name">Block anhängen</span></button></div>`
+    el.innerHTML = h
+    el.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('click', () => {
+      const i = Number(b.dataset.i)
+      zustand.offen = zustand.offen === i ? -1 : i
+      ketteZeichnen()
+    }))
+    const det = document.getElementById('details')
+    if (det) felderBinden(det, glieder[zustand.offen], () => {
+      det.parentElement.querySelector('.param').textContent = kurztext(glieder[zustand.offen])
+      rechnen()
+    })
+    document.getElementById('plus').addEventListener('click', () => {
+      zustand.bloecke.push({ art: 'PT1', k: 1, t: 1 })
+      zustand.offen = glieder.length
+      alles()
+    })
+    document.getElementById('weg')?.addEventListener('click', () => {
+      zustand.bloecke.splice(zustand.offen - (kreis ? 1 : 0), 1)
+      zustand.offen = -1
+      alles()
+    })
+    document.getElementById('chr')?.addEventListener('click', () => {
+      const s = simuliere(zustand.bloecke, { dauer: VORLAGEN[zustand.vorlage].dauer })
+      const r = chienHronesReswick(kennwerte(s, zustand.bloecke))
+      zustand.regler.kp = Math.round(r.kp * 100) / 100
+      zustand.regler.tn = Math.round(r.tn * 2) / 2
+      alles()
+    })
+  }
+
+  function gemerktZeichnen() {
+    const el = document.getElementById('gemerkt')
+    el.innerHTML = zustand.alte.length
+      ? zustand.alte.map((a, i) => `<label class="eintrag"><span class="marke" style="background:var(--kurve-alt-${i === 0 ? 1 : 2})"></span><span class="name">${a.name}</span><input type="checkbox" class="schalter" data-a="${i}" ${a.an ? 'checked' : ''}></label>`).join('')
+      : '<p class="hinweis" style="padding:4px 8px">Mit „Kurve merken“ legst du den aktuellen Lauf zum Vergleich hier ab</p>'
+    el.querySelectorAll('[data-a]').forEach((c) => c.addEventListener('change', () => { zustand.alte[c.dataset.a].an = c.checked; rechnen() }))
+  }
+
+  function zahlKarte(bez, wert, einheit, zusatz) {
+    return `<div class="karte zahl-karte"><div class="bez">${bez}</div><div class="wert">${wert}${einheit ? `<small>${einheit}</small>` : ''}</div><div class="zusatz">${zusatz || '&nbsp;'}</div></div>`
+  }
+
+  function rechnen() {
+    const kreis = zustand.modus === 'kreis'
+    const dauer = VORLAGEN[zustand.vorlage].dauer * (kreis ? 1.5 : 1)
+    const sim = kreis ? simuliereKreis(zustand.bloecke, zustand.regler, { dauer }) : simuliere(zustand.bloecke, { dauer })
+    zustand.sim = sim
+    const kw = kreis ? null : kennwerte(sim, zustand.bloecke)
+    document.getElementById('titel').textContent = kreis ? 'Regelkreis mit ' + VORLAGEN[zustand.vorlage].name : VORLAGEN[zustand.vorlage].name
+    document.getElementById('untertitel').textContent = zustand.bloecke.map((b) => BLOCKARTEN[b.art].name).join(' → ')
+    document.getElementById('tangente-zeile').hidden = kreis
+    document.getElementById('legende').innerHTML = kreis
+      ? '<span><i style="background:var(--kurve-ein)"></i>Sollwert w(t)</span><span><i style="background:var(--akzent)"></i>Regelgröße x(t)</span>'
+      : '<span><i style="background:var(--kurve-ein)"></i>Stellgröße y(t)</span><span><i style="background:var(--akzent)"></i>Regelgröße x(t)</span>'
+
+    diagramm(document.getElementById('dia'), {
+      sim, kw, alte: kreis ? [] : zustand.alte.filter((a) => a.an).map((a) => a.sim),
+      tangente: document.getElementById('tangente').checked,
+      yEinheit: kreis ? 'w(t), x(t) in V' : 'y(t), x(t) in V',
+      cursor: zustand.cursor,
+      beiCursor: () => { document.getElementById('mess').innerHTML = messTabelle(sim, zustand.cursor) },
+    })
+    document.getElementById('mess').innerHTML = messTabelle(sim, zustand.cursor)
+
+    const z = document.getElementById('zahlen')
+    if (kreis) {
+      const k = kennwerteKreis(sim)
+      z.innerHTML = zahlKarte('Überschwingen', zahl(k.ueber, 1), '%', 'bezogen auf den Endwert') +
+        zahlKarte('Ausregelzeit', zahl(k.aus, 1), 's', 'Band ±5 %') +
+        zahlKarte('Bleibende Abweichung', zahl(k.bleibend, 3), 'V', 'w − x am Ende') +
+        zahlKarte('Kp · Tn', zahl(zustand.regler.kp, 2) + ' · ' + zahl(zustand.regler.tn, 1), 's', 'PI-Regler')
+      document.getElementById('urteil').textContent = k.ueber < 1 ? 'Läuft ohne nennenswertes Überschwingen auf den Sollwert.' : `Schwingt ${zahl(k.ueber, 0)} % über und steht nach ${zahl(k.aus, 1)} s.`
+      document.getElementById('urteil-2').textContent = 'Der I-Anteil sorgt dafür, dass keine bleibende Abweichung übrig bleibt.'
+    } else if (kw.integrierend) {
+      z.innerHTML = zahlKarte('Steigung', zahl(kw.m, 3), 'V/s', 'größte Steigung') +
+        zahlKarte('Ki', zahl(kw.ki, 3), '1/s', 'Steigung / Sprunghöhe') +
+        zahlKarte('Verzugszeit Tu', zahl(kw.tu, 2), 's', 'bis zur Tangente') +
+        zahlKarte('Tg', '–', '', 'kein Beharrungswert')
+      document.getElementById('urteil').textContent = urteil(kw)
+      document.getElementById('urteil-2').textContent = ''
+    } else {
+      z.innerHTML = zahlKarte('Übertragungsbeiwert Ks', zahl(kw.ks, 2), '', 'Δx / Δy') +
+        zahlKarte('Verzugszeit Tu', zahl(kw.tu, 2), 's', kw.tt ? `davon Totzeit ${zahl(kw.tt, 1)} s` : 'bis zur Tangente') +
+        zahlKarte('Ausgleichszeit Tg', kw.sprunghaft ? '–' : zahl(kw.tg, 2), kw.sprunghaft ? '' : 's', 'entlang der Tangente') +
+        zahlKarte('Tu / Tg', kw.sprunghaft ? '–' : zahl(kw.tu / kw.tg, 2), '', 'unter 0,1 gut regelbar')
+      document.getElementById('urteil').textContent = urteil(kw)
+      document.getElementById('urteil-2').textContent = kw.sprunghaft ? '' : `Wendepunkt bei t = ${zahl(kw.tW, 1)} s, x = ${zahl(kw.xW, 2)} V.`
+    }
+  }
+
+  document.querySelectorAll('#modus button').forEach((b) => b.addEventListener('click', () => {
+    zustand.modus = b.dataset.modus
+    document.querySelectorAll('#modus button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
+    zustand.offen = zustand.modus === 'kreis' ? 0 : -1
+    alles()
+  }))
+  document.getElementById('tangente').addEventListener('change', rechnen)
+  document.getElementById('merken').addEventListener('click', () => {
+    zustand.alte.unshift({ name: 'Lauf ' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }), sim: zustand.sim, an: true })
+    zustand.alte = zustand.alte.slice(0, 2)
+    gemerktZeichnen(); rechnen()
+  })
+
+  function alles() { vorlagenZeichnen(); ketteZeichnen(); gemerktZeichnen(); rechnen() }
+  alles()
+</script>
+</body>
+</html>

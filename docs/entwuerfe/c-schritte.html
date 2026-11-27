@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entwurf C · Schritt für Schritt</title>
+<link rel="stylesheet" href="gemeinsam.css">
+<style>
+  .seite { max-width: 1200px; margin: 0 auto; padding: 24px; }
+  .seite > * { min-width: 0; }
+
+  .schritte { display: flex; gap: 4px; margin: 8px 0 24px; padding: 0; list-style: none; }
+  .schritte button {
+    display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px 0 10px;
+    border: 0; border-radius: 10px; background: transparent; color: var(--text-2); font-size: 14px;
+    transition: background-color 140ms var(--kurve), color 140ms var(--kurve);
+  }
+  .schritte button:hover { background: var(--erhoeht); }
+  .schritte .nr { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 500 12px var(--mono); border: 1px solid var(--linie-stark); }
+  .schritte .nr svg { width: 14px; height: 14px; }
+  .schritte button[aria-current="step"] { color: var(--text); background: var(--flaeche); box-shadow: 0 0 0 1px var(--linie), var(--schatten); }
+  .schritte button[aria-current="step"] .nr { background: var(--text); color: var(--flaeche); border-color: transparent; }
+  .schritte .erledigt .nr { background: var(--erhoeht); color: var(--text); }
+  .schritte .trenner { align-self: center; width: 24px; height: 1px; background: var(--linie-stark); }
+
+  .ueberschrift { margin-bottom: 20px; }
+  .ueberschrift h1 { font-size: 24px; line-height: 30px; font-weight: 500; }
+  .ueberschrift p { color: var(--text-2); margin-top: 4px; max-width: 60ch; }
+
+  /* Schritt 1 */
+  .vorlagen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .vorlage {
+    display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; align-items: center; padding: 16px; text-align: left;
+    border: 1px solid var(--linie); border-radius: 14px; background: var(--flaeche); box-shadow: var(--schatten);
+    transition: border-color 140ms var(--kurve), transform 140ms var(--kurve);
+  }
+  .vorlage:hover { border-color: var(--linie-stark); }
+  .vorlage:active { transform: scale(0.98); }
+  .vorlage[aria-pressed="true"] { border-color: var(--akzent); box-shadow: 0 0 0 1px var(--akzent); }
+  .vorlage .symbol { width: 42px; height: 30px; grid-row: span 2; }
+  .vorlage .name { font-weight: 500; }
+  .vorlage .text { font-size: 13px; color: var(--text-2); line-height: 18px; }
+  .weiter-zeile { display: flex; gap: 8px; margin-top: 24px; }
+
+  /* Schritt 2 und 3 */
+  .zwei { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+  .zwei > * { min-width: 0; }
+  .dia-karte { padding: 16px 16px 8px; }
+  .plan-mini { display: flex; align-items: center; gap: 4px; padding: 0 4px 12px; color: var(--text-3); flex-wrap: wrap; }
+  .plan-mini .kasten { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 8px; border: 1px solid var(--linie-stark); border-radius: 8px; color: var(--text); font-size: 13px; }
+  .plan-mini .kasten.raetsel { border-style: dashed; }
+  .diagramm { height: 420px; }
+  .rechts { display: grid; gap: 16px; }
+  .rechts .karte { padding: 16px 20px; }
+  .rechts h2 { margin-bottom: 12px; }
+
+  .ablesung { display: grid; gap: 12px; }
+  .ablese-zeile { display: grid; grid-template-columns: 1fr 100px 20px; align-items: center; gap: 8px; }
+  .ablese-zeile label { font-size: 14px; }
+  .ablese-zeile label small { display: block; color: var(--text-3); font-size: 12px; }
+  .ablese-zeile .zahlfeld { position: relative; }
+  .ablese-zeile input { width: 100%; height: 32px; padding: 0 24px 0 8px; text-align: right; border: 1px solid var(--linie-stark); border-radius: 8px; background: var(--grund); font-family: var(--mono); font-size: 14px; }
+  .ablese-zeile input.gut { border-color: var(--gut); }
+  .ablese-zeile input.schlecht { border-color: var(--schlecht); }
+  .ablese-zeile .einheit { position: absolute; right: 8px; top: 6px; color: var(--text-3); font-size: 12px; }
+  .ablese-zeile .zeichen { width: 18px; height: 18px; }
+  .ablese-zeile .zeichen.gut { color: var(--gut); }
+  .ablese-zeile .zeichen.schlecht { color: var(--schlecht); }
+  .ablese-zeile .loesung { grid-column: 2 / 4; font: 12px var(--mono); color: var(--text-2); text-align: right; margin-top: -6px; }
+  .knopfreihe { display: flex; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+  .ergebnis { font-size: 14px; margin-top: 4px; }
+
+  .regel { display: grid; gap: 4px; font-size: 13px; color: var(--text-2); }
+  .regel .formel { font: 13px/20px var(--mono); color: var(--text); }
+
+  @media (max-width: 900px) {
+    .seite { padding: 16px; }
+    .vorlagen { grid-template-columns: 1fr; }
+    .zwei { grid-template-columns: 1fr; }
+    .diagramm { height: 300px; }
+    .schritte { overflow-x: auto; }
+    .schritte .text { display: none; }
+    .schritte button[aria-current="step"] .text { display: inline; }
+    .kopf .zurueck .text { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="kopf">
+  <a class="zurueck" href="index.html">‹<span class="text"> Entwürfe</span></a>
+  <h1>Regelstrecke</h1>
+</header>
+
+<main class="seite">
+  <ol class="schritte" id="schritte" aria-label="Ablauf"></ol>
+  <div id="inhalt"></div>
+</main>
+
+<script src="gemeinsam.js"></script>
+<script>
+  const TEXTE = {
+    P: 'Antwortet sofort und im festen Verhältnis',
+    PT1: 'Steigt sofort an und nähert sich dem Endwert',
+    PTn: 'Mehrere Speicher in Reihe, S-förmiger Anstieg',
+    PTnTt: 'Wie P-Tn, zusätzlich mit Totzeit',
+    PT2s: 'Schwingt über, bevor sie sich beruhigt',
+    IT1: 'Wächst ohne Endwert immer weiter',
+  }
+  const zustand = { schritt: 1, vorlage: 'PTnTt', cursor: { t1: 6, t2: 18 }, eingabe: { ks: '', tu: '', tg: '' }, geprueft: false, loesung: false }
+
+  // Aufgabe: eine verdeckte Strecke mit zufaelligen, aber gut ablesbaren Werten
+  function neueAufgabe() {
+    const r = (a, b, s) => Math.round((a + Math.random() * (b - a)) / s) * s
+    const faktor = r(0.6, 1.4, 0.1)
+    zustand.aufgabe = kopie(VORLAGEN[zustand.vorlage].bloecke).map((b) => {
+      if ('k' in b) b.k = r(1, 3, 0.5)
+      if ('t' in b) b.t = Math.max(0.5, Math.round(b.t * faktor * 2) / 2)
+      return b
+    })
+    // Gleich grosse Zeitkonstanten in der Kette, wie im Unterricht
+    zustand.aufgabe.filter((b) => b.art === 'PT1').forEach((b, i, a) => { if (i) b.k = 1; b.t = a[0].t })
+    zustand.dauer = VORLAGEN[zustand.vorlage].dauer
+    zustand.regler = null
+    zustand.eingabe = { ks: '', tu: '', tg: '', ki: '' }
+    zustand.geprueft = false
+    zustand.loesung = false
+  }
+  neueAufgabe()
+
+  const SCHRITTE = [
+    { nr: 1, text: 'Strecke wählen' },
+    { nr: 2, text: 'Ablesen' },
+    { nr: 3, text: 'Regler einstellen' },
+  ]
+
+  function schritteZeichnen() {
+    document.getElementById('schritte').innerHTML = SCHRITTE.map((s, i) =>
+      (i ? '<li class="trenner" aria-hidden="true"></li>' : '') +
+      `<li><button type="button" data-s="${s.nr}" class="${s.nr < zustand.schritt ? 'erledigt' : ''}" ${s.nr === zustand.schritt ? 'aria-current="step"' : ''}>
+        <span class="nr">${s.nr < zustand.schritt ? ICON.haken : s.nr}</span><span class="text">${s.text}</span></button></li>`).join('')
+    document.querySelectorAll('#schritte [data-s]').forEach((b) => b.addEventListener('click', () => gehe(Number(b.dataset.s))))
+  }
+
+  function gehe(n) { zustand.schritt = n; schritteZeichnen(); inhaltZeichnen() }
+
+  function inhaltZeichnen() {
+    const el = document.getElementById('inhalt')
+    if (zustand.schritt === 1) schritt1(el)
+    if (zustand.schritt === 2) schritt2(el)
+    if (zustand.schritt === 3) schritt3(el)
+  }
+
+  function schritt1(el) {
+    el.innerHTML = `<div class="ueberschrift"><h1>Welche Strecke willst du untersuchen</h1>
+      <p>Wähle einen Streckentyp aus dem Unterricht. Im nächsten Schritt bekommst du eine Strecke dieses Typs mit verdeckten Werten und liest sie aus der Sprungantwort ab.</p></div>
+      <div class="vorlagen">${Object.entries(VORLAGEN).map(([k, v]) => {
+        const art = k === 'PTn' ? 'PT1' : k === 'PTnTt' ? 'Tt' : v.bloecke[0].art
+        return `<button type="button" class="vorlage" data-v="${k}" aria-pressed="${k === zustand.vorlage}">${symbol(art)}<span class="name">${v.name}</span><span class="text">${TEXTE[k]}</span></button>`
+      }).join('')}</div>
+      <div class="weiter-zeile"><button class="knopf haupt" type="button" id="weiter">Weiter zum Ablesen</button></div>`
+    el.querySelectorAll('[data-v]').forEach((b) => b.addEventListener('click', () => {
+      zustand.vorlage = b.dataset.v
+      el.querySelectorAll('[data-v]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
+    }))
+    document.getElementById('weiter').addEventListener('click', () => { neueAufgabe(); gehe(2) })
+  }
+
+  function schritt2(el) {
+    const sim = simuliere(zustand.aufgabe, { dauer: zustand.dauer })
+    const kw = kennwerte(sim, zustand.aufgabe)
+    const felder = kw.integrierend
+      ? [{ s: 'ki', bez: 'Ki', klein: 'Integrierbeiwert', einheit: '1/s', soll: kw.ki }]
+      : kw.sprunghaft
+        ? [{ s: 'ks', bez: 'Ks', klein: 'Übertragungsbeiwert', einheit: '', soll: kw.ks }]
+        : [
+            { s: 'ks', bez: 'Ks', klein: 'Übertragungsbeiwert', einheit: '', soll: kw.ks },
+            { s: 'tu', bez: 'Tu', klein: 'Verzugszeit', einheit: 's', soll: kw.tu },
+            { s: 'tg', bez: 'Tg', klein: 'Ausgleichszeit', einheit: 's', soll: kw.tg },
+          ]
+    const stimmt = (f) => Math.abs(parseFloat(String(zustand.eingabe[f.s]).replace(',', '.')) - f.soll) <= Math.max(0.1, 0.1 * Math.abs(f.soll))
+    const richtig = felder.filter(stimmt).length
+
+    el.innerHTML = `<div class="ueberschrift"><h1>Lies die Strecke ab</h1>
+      <p>Lege die Wendetangente gedanklich an, miss mit den beiden Cursorn und trage die Kennwerte ein. Bis 10 % daneben zählt als richtig.</p></div>
+      <div class="zwei">
+        <section class="karte dia-karte" aria-label="Sprungantwort">
+          <div class="plan-mini">
+            <span class="kasten">${symbol('Sprung')}Sprung y</span>${ICON.pfeil}
+            <span class="kasten raetsel">${symbol('Unbekannt')}Strecke</span>${ICON.pfeil}
+            <span class="kasten">${symbol('Anzeige')}x(t)</span>
+          </div>
+          <svg class="diagramm" id="dia" role="img" aria-label="Sprungantwort der unbekannten Strecke"></svg>
+        </section>
+        <div class="rechts">
+          <section class="karte">
+            <h2>Deine Ablesung</h2>
+            <form class="ablesung" id="form">
+              ${felder.map((f) => {
+                const zustandKlasse = zustand.geprueft ? (stimmt(f) ? 'gut' : 'schlecht') : ''
+                return `<div class="ablese-zeile">
+                  <label for="e-${f.s}">${f.bez}<small>${f.klein}</small></label>
+                  <span class="zahlfeld"><input id="e-${f.s}" inputmode="decimal" autocomplete="off" value="${zustand.eingabe[f.s]}" data-s="${f.s}" class="${zustandKlasse}">${f.einheit ? `<span class="einheit">${f.einheit}</span>` : ''}</span>
+                  ${zustand.geprueft ? `<span class="zeichen ${zustandKlasse}" aria-label="${stimmt(f) ? 'richtig' : 'falsch'}">${stimmt(f) ? ICON.haken : ICON.kreuz}</span>` : '<span></span>'}
+                  ${zustand.loesung ? `<span class="loesung">richtig: ${zahl(f.soll, 2)}${f.einheit ? ' ' + f.einheit : ''}</span>` : ''}
+                </div>`
+              }).join('')}
+              ${zustand.geprueft ? `<p class="ergebnis">${richtig} von ${felder.length} richtig</p>` : ''}
+              <div class="knopfreihe">
+                <button class="knopf haupt" type="submit">Prüfen</button>
+                <button class="knopf" type="button" id="loesung">${zustand.loesung ? 'Lösung ausblenden' : 'Lösung zeigen'}</button>
+                <button class="knopf leise" type="button" id="neu">Neue Strecke</button>
+              </div>
+            </form>
+          </section>
+          <section class="karte">
+            <h2>Messung</h2>
+            <table class="mess" id="mess"></table>
+          </section>
+          <button class="knopf haupt" type="button" id="weiter" style="justify-self:start" ${richtig === felder.length || zustand.loesung ? '' : 'disabled'}>Weiter zum Regler</button>
+        </div>
+      </div>`
+
+    diagramm(document.getElementById('dia'), {
+      sim, kw, tangente: zustand.loesung, cursor: zustand.cursor,
+      beiCursor: () => { document.getElementById('mess').innerHTML = messTabelle(sim, zustand.cursor) },
+    })
+    document.getElementById('mess').innerHTML = messTabelle(sim, zustand.cursor)
+    el.querySelectorAll('input[data-s]').forEach((i) => i.addEventListener('input', () => { zustand.eingabe[i.dataset.s] = i.value }))
+    document.getElementById('form').addEventListener('submit', (ev) => { ev.preventDefault(); zustand.geprueft = true; schritt2(el) })
+    document.getElementById('loesung').addEventListener('click', () => { zustand.loesung = !zustand.loesung; schritt2(el) })
+    document.getElementById('neu').addEventListener('click', () => { neueAufgabe(); schritt2(el) })
+    document.getElementById('weiter').addEventListener('click', () => gehe(3))
+    const w = document.getElementById('weiter')
+    if (w.disabled) { w.style.opacity = '0.4'; w.style.cursor = 'default' }
+  }
+
+  function schritt3(el) {
+    const kw = kennwerte(simuliere(zustand.aufgabe, { dauer: zustand.dauer }), zustand.aufgabe)
+    const zahlAus = (s) => parseFloat(String(zustand.eingabe[s]).replace(',', '.'))
+    const eigene = { ks: zahlAus('ks'), tu: zahlAus('tu'), tg: zahlAus('tg') }
+    const basis = [eigene.ks, eigene.tu, eigene.tg].every((v) => v > 0) ? eigene : kw
+    if (!zustand.regler) {
+      const r = chienHronesReswick(basis)
+      zustand.regler = { art: 'Regler', kp: Math.round(r.kp * 100) / 100, tn: Math.round(r.tn * 2) / 2 }
+    }
+    el.innerHTML = `<div class="ueberschrift"><h1>Stelle den Regler ein</h1>
+      <p>Aus deinen abgelesenen Werten ergibt sich nach Chien, Hrones und Reswick ein Startwert. Verändere Kp und Tn und beobachte die Regelgröße.</p></div>
+      <div class="zwei">
+        <section class="karte dia-karte" aria-label="Führungssprung">
+          <div class="plan-mini">
+            <span class="kasten">${symbol('Sprung')}Sollwert w</span>${ICON.pfeil}
+            <span class="kasten">${symbol('Regler')}PI-Regler</span>${ICON.pfeil}
+            <span class="kasten">${symbol('Tt')}Strecke</span>${ICON.pfeil}
+            <span class="kasten">${symbol('Anzeige')}x(t)</span>
+          </div>
+          <svg class="diagramm" id="dia" role="img" aria-label="Führungssprungantwort"></svg>
+        </section>
+        <div class="rechts">
+          <section class="karte">
+            <h2>PI-Regler</h2>
+            <div class="ablesung" id="regler">${felderHtml(zustand.regler)}</div>
+          </section>
+          <section class="karte">
+            <h2>Startwert nach Chien/Hrones/Reswick</h2>
+            ${kw.integrierend || kw.sprunghaft || !(kw.tu > 0.05)
+              ? `<p class="hinweis">${kw.integrierend ? "Eine integrierende Strecke hat kein Tg" : "Diese Strecke hat keine Verzugszeit Tu"}, die Regel passt hier nicht. Deshalb startet der Regler mit Kp = 0,5 und Tn = 8 s.</p>`
+              : `<div class="regel">
+              <span>aperiodisch, Führungsverhalten</span>
+              <span class="formel">Kp = 0,35 · Tg / (Tu · Ks)</span>
+              <span class="formel">Tn = 1,2 · Tg</span>
+              <span style="margin-top:8px">mit Ks = ${zahl(basis.ks, 2)}, Tu = ${zahl(basis.tu, 2)} s, Tg = ${zahl(basis.tg, 2)} s</span>
+            </div>`}
+            <div class="knopfreihe" style="margin-top:12px"><button class="knopf" type="button" id="zurueck">Startwert wiederherstellen</button></div>
+          </section>
+          <section class="karte">
+            <h2>Ergebnis</h2>
+            <dl class="werte" id="kw"></dl>
+          </section>
+        </div>
+      </div>`
+    const dia = document.getElementById('dia')
+    const rechne = () => {
+      const sim = simuliereKreis(zustand.aufgabe, zustand.regler, { dauer: zustand.dauer * 2 })
+      diagramm(dia, { sim, yEinheit: 'w(t), x(t) in V', cursor: null })
+      const k = kennwerteKreis(sim)
+      document.getElementById('kw').innerHTML = `<dt>Überschwingen</dt><dd>${zahl(k.ueber, 1)} %</dd>
+        <dt>Ausregelzeit<small>±5 %</small></dt><dd>${zahl(k.aus, 1)} s</dd>
+        <dt>Bleibende Abweichung</dt><dd>${zahl(k.bleibend, 3)} V</dd>`
+    }
+    felderBinden(document.getElementById('regler'), zustand.regler, rechne)
+    document.getElementById('zurueck').addEventListener('click', () => { zustand.regler = null; schritt3(el) })
+    rechne()
+  }
+
+  if (location.hash === '#ablesen') zustand.schritt = 2
+  schritteZeichnen()
+  inhaltZeichnen()
+</script>
+</body>
+</html>
