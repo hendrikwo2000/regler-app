@@ -353,3 +353,39 @@ const ICON = {
   haken: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"/></svg>',
   kreuz: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
 }
+
+// ---------- Darstellung: Automatisch / Hell / Dunkel ----------
+// Gespeichert nur in diesem Browser. Ohne Speicher (privates Fenster) gilt "automatisch".
+const THEMA_SCHLUESSEL = 'regler-thema'
+
+function themaLesen() {
+  try { return localStorage.getItem(THEMA_SCHLUESSEL) || 'auto' } catch { return 'auto' }
+}
+
+function themaSetzen(wert) {
+  if (wert === 'auto') document.documentElement.removeAttribute('data-thema')
+  else document.documentElement.setAttribute('data-thema', wert)
+  try { localStorage.setItem(THEMA_SCHLUESSEL, wert) } catch { /* egal */ }
+}
+
+function themaSchalter(ziel, nachher) {
+  const arten = [
+    { wert: 'auto', name: 'Wie das System', icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11A5.5 5.5 0 0 0 8 2.5z" fill="currentColor" stroke="none"/></svg>' },
+    { wert: 'hell', name: 'Hell', icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg>' },
+    { wert: 'dunkel', name: 'Dunkel', icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M13.5 9.5A5.5 5.5 0 0 1 6.5 2.5a5.5 5.5 0 1 0 7 7z"/></svg>' },
+  ]
+  const zeichne = () => {
+    const jetzt = themaLesen()
+    ziel.innerHTML = arten.map((a) => `<button type="button" data-thema-wahl="${a.wert}" aria-pressed="${a.wert === jetzt}" aria-label="${a.name}" title="${a.name}">${a.icon}</button>`).join('')
+    ziel.querySelectorAll('[data-thema-wahl]').forEach((b) => b.addEventListener('click', (ev) => {
+      ev.stopPropagation()
+      themaSetzen(b.dataset.themaWahl)
+      zeichne()
+      nachher?.()
+    }))
+  }
+  ziel.classList.add('thema')
+  ziel.setAttribute('role', 'group')
+  ziel.setAttribute('aria-label', 'Darstellung')
+  zeichne()
+}

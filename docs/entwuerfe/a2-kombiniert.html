@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Entwurf A2 · Wirkungsplan oben mit Aufgabe</title>
+<script>try{var t=localStorage.getItem("regler-thema");if(t&&t!=="auto")document.documentElement.setAttribute("data-thema",t)}catch(e){}</script>
 <link rel="stylesheet" href="gemeinsam.css">
 <style>
   .seite { max-width: 1440px; margin: 0 auto; padding: 20px 24px 24px; display: grid; gap: 16px; }
@@ -101,6 +102,18 @@
     .fenster .spitze { display: none; }
     .seg button { padding: 0 10px; }
   }
+  @media (max-width: 600px) {
+    /* Handy: nur Ansicht und Darstellung oben, Merken ist ein Arbeitsplatz-Werkzeug */
+    .zurueck, #merken { display: none; }
+    .seg button { padding: 0 8px; font-size: 12px; }
+    .kopf { gap: 8px; padding: 0 12px; }
+    .thema button { width: 28px; }
+  }
+  @media (max-width: 360px) {
+    .seg button { padding: 0 6px; }
+    #vorlage-text { display: none; }
+    .diagramm-kopf { flex-wrap: wrap; gap: 8px 16px; }
+  }
 </style>
 </head>
 <body>
@@ -114,6 +127,7 @@
   </div>
   <div class="rechts">
     <button class="knopf" type="button" id="merken"></button>
+    <div id="thema"></div>
   </div>
 </header>
 
@@ -144,6 +158,7 @@
 <script src="gemeinsam.js"></script>
 <script>
   document.getElementById('merken').innerHTML = ICON.merken + '<span class="text">Kurve merken</span>'
+  themaSchalter(document.getElementById('thema'))
 
   // Kurzform fuer die Bloecke im Plan, damit vier Bloecke in eine Zeile passen
   const kurz = (b) => {
