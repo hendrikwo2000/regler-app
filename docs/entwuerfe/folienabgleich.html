@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Folienabgleich LF08</title>
+<link rel="stylesheet" href="gemeinsam.css">
+<style>
+  .seite { max-width: 1040px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1 { font-size: 30px; line-height: 36px; font-weight: 500; }
+  .unter { color: var(--text-2); font-size: 15px; line-height: 22px; margin-top: 8px; max-width: 70ch; }
+  section { margin-top: 40px; }
+  section > h2 { font-size: 15px; color: var(--text); margin-bottom: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 19px; }
+  th { text-align: left; font-weight: 500; color: var(--text-2); padding: 8px 12px 8px 0; border-bottom: 1px solid var(--linie-stark); }
+  td { vertical-align: top; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--linie); }
+  td:first-child { width: 22%; font-weight: 500; }
+  td small { display: block; color: var(--text-3); font-weight: 400; font-size: 12px; }
+  .s { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: 12px; white-space: nowrap; }
+  .ja { background: color-mix(in srgb, var(--gut) 14%, transparent); color: var(--gut); }
+  .teil { background: color-mix(in srgb, #b26b00 14%, transparent); color: #b26b00; }
+  .nein { background: color-mix(in srgb, var(--schlecht) 12%, transparent); color: var(--schlecht); }
+  .kasten { padding: 16px 20px; margin-top: 16px; }
+  .kasten p + p { margin-top: 8px; }
+  ul.fund { margin: 8px 0 0; padding-left: 18px; color: var(--text-2); font-size: 14px; line-height: 21px; }
+  @media (max-width: 720px) { td:first-child { width: auto; } table, tbody, tr, td { display: block; } thead { display: none; } td { border: 0; padding: 4px 0; } tr { border-bottom: 1px solid var(--linie); padding: 10px 0; } }
+</style>
+</head>
+<body>
+<main class="seite">
+  <a class="zurueck" href="index.html">‹ Entwürfe</a>
+  <h1 style="margin-top:16px">Folienabgleich LF08</h1>
+  <p class="unter">Alle Unterlagen aus „LF08_ Regel“ gegen den Regelstrecken-Simulator, Stand 28.11.2026. Quellen: Folien „Streckenidentifikation“, Formelsammlung V 2.8, Tafelbilder, Übungsklausur 1.7, BORIS-Dateien. Laut Semesterplan: Übungsklausur 03.12., Klausur 10.12. (Identifikation, Approximation, Regelgliedauslegung).</p>
+
+  <section>
+    <h2>Kurz gesagt</h2>
+    <div class="karte kasten">
+      <p><span class="s ja">geht</span> Strecken aufbauen und simulieren, P, P-T1, P-Tn, P-Tn-Tt, I-T1 auswerten, Messcursor, Wendetangente, Offset und Sprunghöhe wie im Generator.</p>
+      <p><span class="s teil">teilweise</span> P-T2s rechnet mit anderer Schreibweise als die Schule, die CHR-Faktoren weichen leicht ab, nur zwei Einstellregeln, Regelbarkeit nur dreistufig.</p>
+      <p><span class="s nein">fehlt</span> Approximation (Kapitel 1 der Formelsammlung), die meisten Einstellregeln (Kapitel 3), Streckentyp selbst erkennen, zweiter Sprung, BORIS-Messdateien laden, Papier-Modus, Sprungantwort einzelner Regelglieder.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Streckenidentifikation</h2>
+    <table>
+      <thead><tr><th>Inhalt</th><th>Stand</th><th>Was fehlt oder abweicht</th></tr></thead>
+      <tbody>
+        <tr><td>P-Strecke<small>Folien 1, 2, 15 · Termin 02</small></td><td><span class="s ja">geht</span></td><td>Heißt in der Schule <b>KPS</b>, nicht Ks.</td></tr>
+        <tr><td>P-T1<small>Folien 3, 4 · FS 2.1 · Übungsklausur A4</small></td><td><span class="s teil">teilweise</span></td><td>63-%-Methode geht. Es fehlen die <b>zweite Methode</b> (T1 = t1 / ln{…}), das <b>2-Sprung-Verfahren</b> (Folie 4: y von 0,25 V auf 1,75 V, Übungsklausur: zweiter Sprung bei t = 7 s) und die Schreibweise KPS, T1.</td></tr>
+        <tr><td>P-Tn<small>Folien 5, 6 · WTK-Skript · FS 1.1</small></td><td><span class="s teil">teilweise</span></td><td>Wendetangente mit Tu, Tg geht. Es fehlen der BORIS-Block <b>P-TeTb</b> (Strecke direkt über Te und Tb vorgeben, so ist 1_P-Tn.bsy gebaut), die neue Normung <b>Te / Tb</b> als Umschalter und die <b>fünfstufige Regelbarkeit</b> (sehr gut … sehr schwer, FS 3.1).</td></tr>
+        <tr><td>P-Tn-Tt<small>Folien 7–9 · 2_ und 3_P-Tn-Tt.bsy</small></td><td><span class="s ja">geht</span></td><td>Hinweis Tu* = Tt + Tu fehlt als Erklärung. Folie 9 „Maximalwert ohne Offset“ geht über den Offset im Generator.</td></tr>
+        <tr><td>P-T2s<small>Folien 11, 12 · Skript 1.3 · FS 2.2</small></td><td><span class="s nein">abweichend</span></td><td>Die Schule bestimmt <b>KPS, D und ω₀</b> mit <b>Te = 2 · t<sub>max</sub></b> und D = 1/√(1 + (π / ln ü)²). Die App zeigt T und misst Te von Maximum zu Maximum. Das Ergebnis stimmt zahlenmäßig, aber die Klausur fragt ω₀. Außerdem fehlen die Fälle D = 0, D = 1 und D &gt; 1 (Skript 1.3.1–1.3.5) und die Einhüllende (1.3.9).</td></tr>
+        <tr><td>I-T1<small>Folien 13, 14 · FS 2.3</small></td><td><span class="s teil">teilweise</span></td><td>Asymptote geht. Schulschreibweise ist <b>KPS = 1 (annehmen), T1, KIS = Δx/(Δy·Δt), TIS = 1/KIS</b>, Blockschaltbild P-T1 vor I. Die Geradengleichungs-Methode aus WinFACT (P{t2; f(t2)}, m, n, t1 = −n/m) fehlt als Rechenweg.</td></tr>
+        <tr><td>Messdateien aus BORIS<small>PT1/1–6_uebung, P-T2s/uebung, I-T1/1_uebung</small></td><td><span class="s nein">fehlt</span></td><td>Diese Übungen lesen <b>.SIM-Dateien</b> (Zeit, Wert je Zeile) ein. Die App kann sie noch nicht laden; das Format ist einfach, deine Übungskurven ließen sich direkt auswerten.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Approximation · Formelsammlung Kapitel 1</h2>
+    <table>
+      <thead><tr><th>Verfahren</th><th>Stand</th><th>Was fehlt</th></tr></thead>
+      <tbody>
+        <tr><td>Wendetangentenverfahren<small>FS 1.1 Ablaufplan</small></td><td><span class="s nein">fehlt</span></td><td>Entscheidung über Tg/Tu: &gt; 20,088 nicht einsetzbar, 9,6489 … 20,088 P-T2 mit T1 ≠ T2 (α aus Tu/Tg, T1 = Tg/f(α), T2 = α·T1), &lt; 9,6489 n·T aus Tabelle, &gt; 4,5868 P-T3 mit β.</td></tr>
+        <tr><td>n gleiche Zeitkonstanten<small>FS 1.1.2</small></td><td><span class="s teil">teilweise</span></td><td>Die App schätzt n und T nach der Tabelle, zeigt aber den Rechenweg nicht und fragt ihn nicht ab.</td></tr>
+        <tr><td>P-T3-Approximation<small>FS 1.1.3</small></td><td><span class="s nein">fehlt</span></td><td>β·T1 = T2 = T3, T1 = Tg/(1 + 2,6·β).</td></tr>
+        <tr><td>Ormanns<small>FS 1.2</small></td><td><span class="s nein">fehlt</span></td><td>t<sub>30 %</sub>, t<sub>70 %</sub>, Prüfung t30/t70 &lt; 0,45, T1 und T2.</td></tr>
+        <tr><td>Zeitprozentkennwerte<small>FS 1.3</small></td><td><span class="s nein">fehlt</span></td><td>t<sub>10 %</sub>, t<sub>50 %</sub>, t<sub>90 %</sub>, Ordnung n aus μ = t10/t90, T aus dem Mittel.</td></tr>
+        <tr><td>Strejc (P-T1-Tt)<small>FS 1.4</small></td><td><span class="s nein">fehlt</span></td><td>t<sub>20 %</sub>, t<sub>80 %</sub>, T1 und Tt.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Regelgliedauslegung · Formelsammlung Kapitel 3</h2>
+    <table>
+      <thead><tr><th>Regel</th><th>Stand</th><th>Was fehlt oder abweicht</th></tr></thead>
+      <tbody>
+        <tr><td>Regelbarkeit, Reglerwahl<small>FS 3.1, 3.2</small></td><td><span class="s teil">teilweise</span></td><td>Fünf Stufen statt drei, dazu die Tabelle „welcher Regler zu welcher Strecke“.</td></tr>
+        <tr><td>Chien/Hrones/Reswick<small>FS 3.4</small></td><td><span class="s teil">abweichend</span></td><td>Die Schule hat <b>andere Faktoren</b> als die App (z. B. PI aperiodisch Führung 0,34 statt 0,35; PID 0,59 statt 0,6; mit Überschwingen P 0,71) und zusätzlich die Spalten Störung und die <b>Strecken ohne Ausgleich</b> mit KIS. Muss an die Formelsammlung angepasst werden.</td></tr>
+        <tr><td>Ziegler/Nichols<small>FS 3.6</small></td><td><span class="s teil">teilweise</span></td><td>Die Schule nutzt den <b>Schwingungsversuch</b> (KPRkrit, Tkrit, PID Tv = 0,12·Tkrit). Die App hat nur die Sprungantwort-Variante.</td></tr>
+        <tr><td>Oppelt, Samal, Kuhn, Kompensation, Preuß, Kessler<small>FS 3.3, 3.5, 3.7–3.10</small></td><td><span class="s nein">fehlt</span></td><td>Alle sechs Tabellen bzw. Formeln, Kessler für I-T1 samt Führungsfilter.</td></tr>
+        <tr><td>Regelglieder einzeln<small>Termin 10 · Regelglieder in BORIS</small></td><td><span class="s nein">fehlt</span></td><td>Sprungantwort von P-, I-, PI-, PD- und PID-Regelglied allein, mit Begrenzer.</td></tr>
+        <tr><td>Qualitätsbeurteilung<small>FS 6 · Termin 16</small></td><td><span class="s teil">teilweise</span></td><td>Überschwingen beim Führungssprung geht. <b>Unterschwingen beim Störungssprung</b> braucht wieder eine Störgröße, die beim Ausmisten entfernt wurde.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Nicht Sache des Simulators</h2>
+    <ul class="fund">
+      <li>Grundbegriffe und Wirkungsplan nach DIN IEC 60050-351 (Übungsklausur A1, A2): wäre als Quiz denkbar, ist aber Lernstoff, kein Simulieren.</li>
+      <li>Übertragungsfunktion einer Regelung mit OPV (Übungsklausur A3): rein statisch, eigener Aufgabentyp möglich.</li>
+      <li>Laplace-Transformation (Termin 09), Projekt Sudhaus, SPS-Umsetzung, Inbetriebnahme.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Abgleich mit BORIS</h2>
+    <ul class="fund">
+      <li>Palette Dynamik: P, P-T1, P-T2, P-Tn, P-T2S, <b>P-TeTb</b>, I, <b>D</b>, <b>D-T1</b>, Tt, PID (Kompakt und einzeln). Die App hat alles außer P-TeTb, D und D-T1.</li>
+      <li>Generator: Amplitude, Offset, Verzugszeit TD wie in der App. BORIS kann zusätzlich Sinus, Puls und Rauschen.</li>
+      <li>Messfenster: T1, T2, dT und Y1, Y2, dY je Eingang, Vergleich „Neu/Alt“. Die App bildet das mit Messung und gemerkten Kurven nach.</li>
+      <li>Deine Übungsdatei 2_P-Tn-Tt.bsy: Totzeit 1 s vor P-TeTb mit KP = 2, Te = 1 s, Tb = 10 s. Erwartet: Tu = 2 s, Tg = 10 s, KPS = 2. Wird nachgerechnet, sobald P-TeTb drin ist.</li>
+      <li>BORIS hatte offene, ungespeicherte Blöcke von dir. Ich habe deshalb keine Datei darin geöffnet, sondern die .bsy-Dateien als Text ausgewertet.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

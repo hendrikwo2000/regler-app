@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="de" data-schrift="system">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entwurf A4 · Apple</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+  /* Entwurf A4: Regelstrecke nach Apple Human Interface Guidelines.
+     Mac-Aufbau "Dokument mit Inspektor": Inhalt links, Inspektor rechts (statt schwebender Fenster).
+     Systemfarben, eine Schrift, Zahlen mit gleich breiten Ziffern statt Schreibmaschinenschrift. */
+  :root {
+    --fenster: #ffffff;
+    --seitenleiste: #f5f5f7;
+    --gruppe: #ffffff;
+    --fuellung: rgba(118, 118, 128, 0.12);
+    --trenner: rgba(60, 60, 67, 0.16);
+    --label: #1d1d1f;
+    --label-2: rgba(60, 60, 67, 0.72);
+    --label-3: rgba(60, 60, 67, 0.48);
+    --blau: #007aff;
+    --blau-text: #0066cc;
+    --gruen: #248a3d;
+    --rot: #d70015;
+    --kurve-ein: #aeaeb2;
+    --alt: #c7c7cc;
+    --papier-linie: rgba(0, 122, 255, 0.16);
+    --schatten: 0 1px 2px rgba(0,0,0,0.06), 0 0 0 0.5px rgba(0,0,0,0.08);
+    --schrift: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  }
+  :root[data-schrift="inter"] { --schrift: "Inter", system-ui, sans-serif; }
+  :root[data-schrift="plex"] { --schrift: "IBM Plex Sans", system-ui, sans-serif; }
+  :root[data-thema="dunkel"] {
+    --fenster: #1e1e1e; --seitenleiste: #282828; --gruppe: #323232;
+    --fuellung: rgba(118, 118, 128, 0.24); --trenner: rgba(84, 84, 88, 0.6);
+    --label: #f5f5f7; --label-2: rgba(235, 235, 245, 0.66); --label-3: rgba(235, 235, 245, 0.42);
+    --blau: #0a84ff; --blau-text: #409cff; --gruen: #30d158; --rot: #ff453a;
+    --kurve-ein: #636366; --alt: #48484a; --papier-linie: rgba(10, 132, 255, 0.22);
+    --schatten: 0 0 0 0.5px rgba(255,255,255,0.1);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--fenster); color: var(--label); font: 400 13px/18px var(--schrift); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 3px solid color-mix(in srgb, var(--blau) 50%, transparent); outline-offset: 1px; border-radius: 6px; }
+
+  /* Symbolleiste */
+  .leiste { height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--trenner); background: var(--seitenleiste); }
+  .leiste h1 { margin: 0; font-size: 15px; font-weight: 600; min-width: 140px; }
+  .leiste .mitte { flex: 1; display: flex; justify-content: center; }
+  .leiste .rechts { display: flex; gap: 6px; align-items: center; min-width: 140px; justify-content: flex-end; }
+  .seg { display: inline-flex; padding: 2px; background: var(--fuellung); border-radius: 8px; }
+  .seg button { border: 0; background: transparent; height: 24px; padding: 0 12px; white-space: nowrap; border-radius: 6px; font-weight: 500; color: var(--label); }
+  .seg button[aria-pressed="true"] { background: var(--gruppe); box-shadow: var(--schatten); }
+  .seg.klein button { height: 22px; padding: 0 10px; font-size: 12px; }
+  .ikon { width: 30px; height: 28px; border: 0; border-radius: 6px; background: transparent; display: grid; place-items: center; color: var(--label-2); }
+  .ikon:hover { background: var(--fuellung); color: var(--label); }
+  .ikon svg { width: 17px; height: 17px; }
+  .schriftwahl { height: 26px; border: 0; border-radius: 6px; background: var(--fuellung); padding: 0 6px; font-size: 12px; }
+
+  /* Fenster: Inhalt + Inspektor */
+  .koerper { display: grid; grid-template-columns: minmax(0, 1fr) 320px; height: calc(100vh - 52px); }
+  .inhalt { overflow: auto; padding: 20px 24px; display: grid; grid-template-rows: auto 1fr; gap: 16px; min-height: 0; }
+  .inspektor { background: var(--seitenleiste); border-left: 1px solid var(--trenner); overflow: auto; padding: 16px 16px 32px; }
+
+  /* Wirkungsplan */
+  .plan { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .block { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px 0 8px; border-radius: 10px; border: 1px solid var(--trenner); background: var(--gruppe); text-align: left; }
+  .block .n { display: block; font-weight: 600; }
+  .block .p { display: block; color: var(--label-2); font-size: 12px; }
+  .block[aria-selected="true"] { border-color: var(--blau); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blau) 22%, transparent); }
+  .block.fest { background: transparent; cursor: default; }
+  .block.verdeckt { border-style: dashed; }
+  .pfeil { color: var(--label-3); width: 18px; height: 10px; }
+  .sym { width: 26px; height: 18px; }
+  .sym .a { stroke: var(--label-3); fill: none; }
+  .sym .k { stroke: var(--label); stroke-width: 1.5; fill: none; stroke-linecap: round; }
+  .plus { width: 36px; height: 44px; border-radius: 10px; border: 1px dashed var(--trenner); background: transparent; color: var(--blau); font-size: 18px; }
+
+  /* Diagramm */
+  .diagramm-flaeche { display: grid; grid-template-rows: auto 1fr; min-height: 320px; }
+  .dia-kopf { display: flex; align-items: center; gap: 16px; padding-bottom: 6px; color: var(--label-2); }
+  .dia-kopf i { display: inline-block; width: 14px; height: 2px; border-radius: 1px; vertical-align: 3px; margin-right: 6px; }
+  .dia-kopf .rechts { margin-left: auto; display: flex; gap: 12px; align-items: center; }
+  svg.dia { width: 100%; height: 100%; min-height: 300px; display: block; }
+  .dia .g { stroke: var(--trenner); stroke-width: 0.5; }
+  .dia .g2 { stroke: var(--trenner); stroke-width: 1; }
+  .dia .papier { stroke: var(--papier-linie); stroke-width: 0.5; }
+  .dia .papier2 { stroke: var(--papier-linie); stroke-width: 1; }
+  .dia .t { fill: var(--label-3); font: 11px var(--schrift); font-variant-numeric: tabular-nums; }
+  .dia .ein { stroke: var(--kurve-ein); stroke-width: 1.5; fill: none; }
+  .dia .aus { stroke: var(--blau); stroke-width: 2.25; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+  .dia .alt { stroke: var(--alt); stroke-width: 1.5; fill: none; }
+  .dia .gerade { stroke: var(--label); stroke-width: 1; stroke-dasharray: 5 4; }
+  .dia .hilf { stroke: var(--label-3); stroke-width: 1; stroke-dasharray: 2 3; }
+  .dia .mass { stroke: var(--label-2); stroke-width: 1; }
+  .dia .mt { fill: var(--label); font: 600 12px var(--schrift); paint-order: stroke; stroke: var(--fenster); stroke-width: 4px; }
+  .dia .cursor { stroke: var(--label); stroke-width: 1; }
+  .dia .fahne { fill: var(--label); }
+  .dia .ft { fill: var(--fenster); font: 600 11px var(--schrift); }
+  .dia .punkt { fill: var(--fenster); stroke: var(--blau); stroke-width: 2; }
+
+  /* Inspektor: Gruppen wie in den Einstellungen */
+  .gruppe-titel { margin: 20px 4px 6px; font-size: 11px; font-weight: 600; color: var(--label-2); display: flex; justify-content: space-between; }
+  .gruppe-titel:first-child { margin-top: 0; }
+  .gruppe { background: var(--gruppe); border-radius: 10px; box-shadow: var(--schatten); }
+  .zeile { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 12px; position: relative; }
+  .zeile + .zeile::before { content: ""; position: absolute; top: 0; left: 12px; right: 0; border-top: 0.5px solid var(--trenner); }
+  .zeile .l { flex: 1; }
+  .zeile .l small { display: block; color: var(--label-3); font-size: 11px; line-height: 14px; }
+  .zeile .w { font-weight: 500; }
+  .zeile .w small { font-weight: 400; color: var(--label-2); margin-left: 2px; }
+  .zeile input[type="text"] { width: 76px; height: 24px; border: 0; border-radius: 6px; background: var(--fuellung); text-align: right; padding: 0 8px; }
+  .zeile input[type="range"] { width: 100%; accent-color: var(--blau); }
+  .zeile.schieber { display: grid; grid-template-columns: 1fr 76px; gap: 2px 8px; }
+  .zeile.schieber .l { grid-column: 1 / -1; }
+  .zeile select { max-width: 190px; border: 0; background: var(--fuellung); border-radius: 6px; height: 24px; padding: 0 6px; }
+  .fuss { margin: 6px 4px 0; font-size: 12px; color: var(--label-2); line-height: 16px; }
+  .knopf { height: 28px; padding: 0 14px; border-radius: 7px; border: 0; background: var(--fuellung); font-weight: 500; }
+  .knopf.haupt { background: var(--blau); color: #fff; }
+  .knopfreihe { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .typen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 8px; }
+  .typen button { border: 1px solid transparent; background: var(--fuellung); border-radius: 8px; padding: 8px 4px; display: grid; justify-items: center; gap: 2px; font-size: 12px; }
+  .typen button[aria-pressed="true"] { border-color: var(--blau); background: color-mix(in srgb, var(--blau) 12%, transparent); }
+  .bsb { padding: 12px; display: flex; justify-content: center; }
+  .ok { color: var(--gruen); font-weight: 600; } .falsch { color: var(--rot); font-weight: 600; }
+  .gegeben { padding: 10px 12px; color: var(--label-2); font-size: 12px; line-height: 17px; }
+
+  .hinweis-mockup { position: fixed; right: 16px; bottom: 10px; font-size: 11px; color: var(--label-3); }
+  @media (max-width: 860px) {
+    .koerper { grid-template-columns: 1fr; height: auto; }
+    .inspektor { border-left: 0; border-top: 1px solid var(--trenner); }
+    .leiste h1 { display: none; } .leiste .rechts { min-width: 0; }
+    .schriftwahl { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="leiste">
+  <h1>Regelstrecke</h1>
+  <div class="mitte">
+    <div class="seg" id="modus" role="group" aria-label="Ansicht">
+      <button aria-pressed="true" data-m="strecke">Strecke</button>
+      <button aria-pressed="false" data-m="aufgabe">Aufgabe</button>
+      <button aria-pressed="false" data-m="kreis">Regelkreis</button>
+    </div>
+  </div>
+  <div class="rechts">
+    <select class="schriftwahl" id="schrift" aria-label="Schrift (nur im Entwurf)">
+      <option value="system">Schrift: System</option>
+      <option value="inter">Schrift: Inter</option>
+      <option value="plex">Schrift: IBM Plex</option>
+    </select>
+    <a class="ikon" href="a4-papier.html" id="drucken-link" title="Aufgabenblatt drucken" aria-label="Aufgabenblatt drucken" hidden><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M6 7V3h8v4M6 14H4V8h12v6h-2M6 11h8v6H6z"/></svg></a><button class="ikon" id="drucken" title="Aufgabenblatt drucken" aria-label="Aufgabenblatt drucken" hidden><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M6 7V3h8v4M6 14H4V8h12v6h-2M6 11h8v6H6z"/></svg></button>
+    <button class="ikon" id="merken" title="Kurve merken" aria-label="Kurve merken"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M5.5 3h9v14L10 13.5 5.5 17z"/></svg></button>
+    <button class="ikon" id="thema" aria-label="Dunkel einschalten" title="Dunkel einschalten"></button>
+  </div>
+</header>
+
+<div class="koerper">
+  <main class="inhalt">
+    <section class="plan" id="plan" aria-label="Wirkungsplan"></section>
+    <section class="diagramm-flaeche">
+      <div class="dia-kopf">
+        <span><i style="background:var(--kurve-ein)"></i><span id="leg-ein">Stellgröße y(t)</span></span>
+        <span><i style="background:var(--blau)"></i>Regelgröße x(t)</span>
+        <span class="rechts" id="dia-rechts"></span>
+      </div>
+      <svg class="dia" id="dia" role="img" aria-label="Sprungantwort"></svg>
+    </section>
+  </main>
+  <aside class="inspektor" id="inspektor" aria-label="Inspektor"></aside>
+</div>
+<p class="hinweis-mockup">Entwurf A4 · Schrift-Umschalter gibt es nur im Entwurf</p>
+
+<script type="module">
+import { simuliere, wertBei } from '/src/rechnen/simulation.ts'
+import { auswerten } from '/src/rechnen/auswertung.ts'
+import { neueAufgabe } from '/src/rechnen/aufgabe.ts'
+import { VORLAGEN, BLOCKARTEN, bloeckeAus } from '/src/rechnen/modell.ts'
+
+const z = (v, s = 2) => Number.isFinite(v) ? v.toLocaleString('de-DE', { minimumFractionDigits: s, maximumFractionDigits: s }) : '–'
+const SONNE = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10" cy="10" r="3.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4"/></svg>'
+const MOND = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M16 12.5A6.5 6.5 0 0 1 7.5 4a6.5 6.5 0 1 0 8.5 8.5z"/></svg>'
+const sym = (pfad) => `<svg class="sym" viewBox="0 0 28 20" aria-hidden="true"><path class="a" d="M3 2V17H26"/><path class="k" d="${pfad}"/></svg>`
+const PFEIL = '<svg class="pfeil" viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.25"><path d="M0 6h22M18 2l4 4-4 4"/></svg>'
+
+// Schulschreibweise je Streckentyp (Formelsammlung Kap. 2)
+const TYPEN = {
+  P: { name: 'P', pfad: BLOCKARTEN.P.pfad, felder: [['KPS', '']] },
+  PT1: { name: 'P-T1', pfad: BLOCKARTEN.PT1.pfad, felder: [['KPS', ''], ['T1', 's']] },
+  PTn: { name: 'P-Tn', pfad: BLOCKARTEN.PTn.pfad, felder: [['KPS', ''], ['Tu', 's'], ['Tg', 's']] },
+  PTnTt: { name: 'P-Tn-Tt', pfad: BLOCKARTEN.Tt.pfad, felder: [['KPS', ''], ['Tu', 's'], ['Tg', 's']] },
+  PT2s: { name: 'P-T2s', pfad: BLOCKARTEN.PT2s.pfad, felder: [['KPS', ''], ['D', ''], ['ω₀', '1/s']] },
+  IT1: { name: 'I-T1', pfad: BLOCKARTEN.I.pfad, felder: [['KIS', '1/s'], ['T1', 's']] },
+}
+
+const s = {
+  modus: 'strecke', vorlage: 'PTnTt', bloecke: bloeckeAus(VORLAGEN.PTnTt), generator: { amp: 1, offset: 0, td: 2 },
+  auswahl: 1, cursor: { t1: 6, t2: 18 }, thema: 'hell',
+  aufgabeArt: 'ident', stufe: 'ueben', aufgabe: neueAufgabe('PTn'), tippTyp: null, geprueft: false,
+}
+
+function werteSchule(aw, sim) {
+  const w = (id) => aw.werte.find((k) => k.id === id)?.wert
+  if (aw.methode === 'PT2s') {
+    // Te = 2 · tmax, ω0 = 2π / (Te · √(1 − D²))
+    const g = sim.generator, i0 = sim.t.findIndex((t) => t >= g.td)
+    let im = i0; for (let i = i0; i < sim.aus.length; i++) if (sim.aus[i] > sim.aus[im]) im = i
+    const te = 2 * (sim.t[im] - g.td), D = w('d')
+    return [['KPS', w('ks'), ''], ['ü', w('ue'), ''], ['D', D, ''], ['Te = 2·tmax', te, 's'], ['ω₀', 2 * Math.PI / (te * Math.sqrt(1 - D * D)), '1/s']]
+  }
+  if (aw.methode === 'IT') return [['KPS', 1, 'angenommen'], ['KIS', w('ki'), '1/s'], ['TIS', 1 / w('ki'), 's'], ['T1', w('t1'), 's']]
+  if (aw.methode === 'PT1') return [['KPS', w('ks'), ''], ['T1', w('T'), 's']]
+  if (aw.methode === 'P') return [['KPS', w('ks'), '']]
+  const q = w('q')
+  const stufe = q < 0.1 ? 'sehr gut regelbar' : q < 0.2 ? 'gut regelbar' : q < 0.4 ? 'mäßig regelbar' : q < 0.8 ? 'schwer regelbar' : 'sehr schwer regelbar'
+  return [['KPS', w('ks'), ''], ['Tu', w('tu'), 's'], ['Tg', w('tg'), 's'], ['Tu / Tg', q, stufe]]
+}
+
+// ---------- Diagramm ----------
+function schritt(b, n) { const r = b / n, p = 10 ** Math.floor(Math.log10(r)), f = r / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p }
+function zeichne(sim, konstr, papier, cursor) {
+  const svg = document.getElementById('dia'), W = svg.clientWidth, H = svg.clientHeight
+  const ml = 44, mr = 12, mt = 20, mb = cursor ? 46 : 28, pw = W - ml - mr, ph = H - mt - mb
+  let lo = Math.min(0, ...sim.aus, ...sim.ein), hi = Math.max(...sim.aus, ...sim.ein)
+  const ys = schritt(hi - lo || 1, 5); hi = Math.ceil(hi * 1.05 / ys) * ys; lo = Math.floor(lo / ys) * ys
+  const T = sim.dauer, ts = schritt(T, Math.max(4, Math.floor(pw / 90)))
+  const sx = (t) => ml + t / T * pw, sy = (v) => mt + (1 - (v - lo) / (hi - lo)) * ph
+  let h = ''
+  if (papier) { // Karopapier: feine Linien je Fuenftel
+    for (let t = 0; t <= T + 1e-9; t += ts / 5) h += `<line class="${Math.abs(t / ts - Math.round(t / ts)) < 1e-6 ? 'papier2' : 'papier'}" x1="${sx(t)}" x2="${sx(t)}" y1="${mt}" y2="${mt + ph}"/>`
+    for (let v = lo; v <= hi + 1e-9; v += ys / 5) h += `<line class="${Math.abs(v / ys - Math.round(v / ys)) < 1e-6 ? 'papier2' : 'papier'}" x1="${ml}" x2="${ml + pw}" y1="${sy(v)}" y2="${sy(v)}"/>`
+  } else {
+    for (let t = 0; t <= T + 1e-9; t += ts) h += `<line class="g" x1="${sx(t)}" x2="${sx(t)}" y1="${mt}" y2="${mt + ph}"/>`
+    for (let v = lo; v <= hi + 1e-9; v += ys) h += `<line class="g" x1="${ml}" x2="${ml + pw}" y1="${sy(v)}" y2="${sy(v)}"/>`
+  }
+  for (let t = 0; t <= T + 1e-9; t += ts) h += `<text class="t" x="${sx(t)}" y="${mt + ph + 15}" text-anchor="middle">${z(t, 0)}</text>`
+  for (let v = lo; v <= hi + 1e-9; v += ys) h += `<text class="t" x="${ml - 8}" y="${sy(v) + 4}" text-anchor="end">${z(v, ys < 1 ? 1 : 0)}</text>`
+  h += `<line class="g2" x1="${ml}" x2="${ml + pw}" y1="${sy(0)}" y2="${sy(0)}"/><text class="t" x="${ml}" y="${mt - 7}">V</text><text class="t" x="${ml + pw}" y="${mt - 7}" text-anchor="end">t in s</text>`
+  const pfad = (k) => sim.t.map((t, i) => (i ? 'L' : 'M') + sx(t).toFixed(1) + ' ' + sy(k[i]).toFixed(1)).join('')
+  h += `<path class="ein" d="${pfad(sim.ein)}"/>`
+  for (const k of konstr) {
+    if (k.art === 'gerade' || k.art === 'hilfslinie') h += `<line class="${k.art === 'gerade' ? 'gerade' : 'hilf'}" x1="${sx(k.t1)}" y1="${sy(k.x1)}" x2="${sx(k.t2)}" y2="${sy(k.x2)}"/>`
+    if (k.art === 'mass' && k.b > k.a) { const y = k.x !== undefined ? sy(k.x) : mt + ph - 12; h += `<line class="mass" x1="${sx(k.a)}" x2="${sx(k.b)}" y1="${y}" y2="${y}"/><text class="mt" x="${(sx(k.a) + sx(k.b)) / 2}" y="${y - 6}" text-anchor="middle">${k.text}</text>` }
+  }
+  h += `<path class="aus" d="${pfad(sim.aus)}"/>`
+  if (cursor) for (const [k, n] of [['t1', 1], ['t2', 2]]) {
+    const x = sx(cursor[k]), y = sy(wertBei(sim, sim.aus, cursor[k]))
+    h += `<line class="cursor" x1="${x}" x2="${x}" y1="${mt}" y2="${mt + ph + 22}"/><rect class="fahne" x="${x - 9}" y="${mt + ph + 22}" width="18" height="16" rx="5"/><text class="ft" x="${x}" y="${mt + ph + 34}" text-anchor="middle">${n}</text><circle class="punkt" cx="${x}" cy="${y}" r="4"/>`
+  }
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = h
+}
+
+// ---------- Ansichten ----------
+const zeile = (l, w, e = '', klein = '') => `<div class="zeile"><span class="l">${l}${klein ? `<small>${klein}</small>` : ''}</span><span class="w">${w}${e ? `<small>${e}</small>` : ''}</span></div>`
+const feldzeile = (l, w, e) => `<div class="zeile schieber"><span class="l">${l}</span><input type="range" value="50"><input type="text" value="${w}${e ? ' ' + e : ''}" aria-label="${l}"></div>`
+
+function plan(bloecke, gen, verdeckt, kreis) {
+  let h = `<span class="block fest">${sym('M4 16H11V5H25')}<span><span class="n">${kreis ? 'Sollwert w' : 'Sprung y'}</span><span class="p">${z(gen.amp, 2)} V bei ${z(gen.td, 1)} s</span></span></span>${PFEIL}`
+  if (kreis) h += `<button class="block" aria-selected="${s.auswahl === 'regler'}" data-a="regler">${sym('M4 16H7V11L25 4')}<span><span class="n">PI-Regler</span><span class="p">KPR 0,42 · TN 8,9 s</span></span></button>${PFEIL}`
+  if (verdeckt) h += `<span class="block verdeckt">${sym('')}<span><span class="n">Strecke</span><span class="p">Typ verdeckt</span></span></span>${PFEIL}`
+  else bloecke.forEach((b, i) => { h += `<button class="block" data-a="${i}" aria-selected="${s.auswahl === i}">${sym(BLOCKARTEN[b.art].pfad)}<span><span class="n">${BLOCKARTEN[b.art].name}</span><span class="p">${b.art === 'Tt' ? 'Tt ' + z(b.tt, 1) + ' s' : b.art === 'PTn' ? 'KPS ' + z(b.k, 1) + ' · ' + b.n + ' × ' + z(b.t, 1) + ' s' : ''}</span></span></button>${PFEIL}` })
+  if (!verdeckt) h += `<button class="plus" aria-label="Block anhängen">+</button>${PFEIL}`
+  h += `<span class="block fest">${sym('M4 12C8 12 9 5 13 5S18 12 25 9')}<span><span class="n">Anzeige</span><span class="p">x(t)</span></span></span>`
+  document.getElementById('plan').innerHTML = h
+  document.querySelectorAll('[data-a]').forEach((b) => b.onclick = () => { s.auswahl = b.dataset.a === 'regler' ? 'regler' : Number(b.dataset.a); alles() })
+}
+
+function ansichtStrecke() {
+  const sim = simuliere({ generator: s.generator, bloecke: s.bloecke, regler: null })
+  const aw = auswerten(sim, s.bloecke)
+  plan(s.bloecke, s.generator, false, false)
+  document.getElementById('dia-rechts').innerHTML = `<label><input type="checkbox" checked> ${aw.verfahren}</label>`
+  zeichne(sim, aw.konstruktion, false, s.cursor)
+  const b = s.bloecke[s.auswahl] ?? s.bloecke[0]
+  const felder = b.art === 'Tt' ? feldzeile('Totzeit Tt', z(b.tt, 1), 's') : feldzeile('Proportionalbeiwert KPS', z(b.k, 1), '') + feldzeile('Anzahl n', b.n, '') + feldzeile('Zeitkonstante T', z(b.t, 1), 's')
+  document.getElementById('inspektor').innerHTML = `
+    <div class="gruppe-titel"><span>${BLOCKARTEN[b.art].name.toUpperCase()}</span></div>
+    <div class="gruppe">${felder}</div>
+    <div class="gruppe-titel"><span>KENNWERTE · ${aw.verfahren.toUpperCase()}</span></div>
+    <div class="gruppe">${werteSchule(aw, sim).map(([l, w, e]) => zeile(l, z(w, l.includes('/') ? 2 : 2), e.length > 4 ? '' : e, e.length > 4 ? e : '')).join('')}</div>
+    <p class="fuss">${aw.urteil.replace(/^.*?regelbar[^.]*\.\s*/, '')}</p>
+    <div class="gruppe-titel"><span>MESSUNG</span></div>
+    <div class="gruppe">${zeile('Cursor 1', z(s.cursor.t1, 2) + ' s', '', 'x = ' + z(wertBei(sim, sim.aus, s.cursor.t1), 3) + ' V')}${zeile('Cursor 2', z(s.cursor.t2, 2) + ' s', '', 'x = ' + z(wertBei(sim, sim.aus, s.cursor.t2), 3) + ' V')}${zeile('Differenz', z(s.cursor.t2 - s.cursor.t1, 2) + ' s', '', 'Δx = ' + z(wertBei(sim, sim.aus, s.cursor.t2) - wertBei(sim, sim.aus, s.cursor.t1), 3) + ' V')}</div>`
+}
+
+function ansichtAufgabe() {
+  const a = s.aufgabe
+  const sim = simuliere({ generator: a.generator, bloecke: a.bloecke, regler: null })
+  const aw = auswerten(sim, a.bloecke)
+  const klausur = s.stufe === 'klausur'
+  plan(a.bloecke, a.generator, true, false)
+  document.getElementById('dia-rechts').innerHTML = `<div class="seg klein" role="group" aria-label="Stufe"><button data-st="ueben" aria-pressed="${!klausur}">Üben</button><button data-st="klausur" aria-pressed="${klausur}">Klausur</button></div>`
+  zeichne(sim, s.geprueft && !klausur ? aw.konstruktion : [], klausur, klausur ? null : s.cursor)
+  const art = s.aufgabeArt
+  const typ = TYPEN[s.tippTyp]
+  let inhalt = ''
+  if (art === 'ident') {
+    inhalt = `
+      <div class="gruppe-titel"><span>1 · STRECKENTYP</span></div>
+      <div class="gruppe"><div class="typen">${Object.entries(TYPEN).map(([k, t]) => `<button data-typ="${k}" aria-pressed="${s.tippTyp === k}">${sym(t.pfad)}${t.name}</button>`).join('')}</div></div>
+      <div class="gruppe-titel"><span>2 · PARAMETER</span></div>
+      <div class="gruppe">${typ ? typ.felder.map(([l, e]) => `<div class="zeile"><span class="l">${l}</span><input type="text" placeholder="${e}" aria-label="${l}"></div>`).join('') : '<div class="zeile"><span class="l" style="color:var(--label-3)">Erst den Typ wählen</span></div>'}</div>
+      <div class="gruppe-titel"><span>3 · BLOCKSCHALTBILD</span></div>
+      <div class="gruppe"><div class="bsb">${typ ? `<svg viewBox="0 0 220 70" width="220" height="70"><text x="78" y="12" font-size="11" fill="var(--label-2)">${typ.felder.map((f) => f[0]).join('   ')}</text><path d="M4 42H70M150 42H214M208 38l6 4-6 4M64 38l6 4-6 4" stroke="var(--label)" fill="none"/><rect x="70" y="20" width="80" height="44" rx="4" fill="none" stroke="var(--label)"/><g transform="translate(84 26) scale(1.9)"><path d="M3 2V17H26" stroke="var(--label-3)" fill="none"/><path d="${typ.pfad}" stroke="var(--blau)" stroke-width="1.2" fill="none"/></g><text x="8" y="36" font-size="11" fill="var(--label-2)">y(t)</text><text x="186" y="36" font-size="11" fill="var(--label-2)">x(t)</text></svg>` : '<span style="color:var(--label-3)">entsteht aus deinen Antworten</span>'}</div></div>
+      <div class="knopfreihe"><button class="knopf haupt" id="pruefen">${klausur ? 'Abgeben' : 'Prüfen'}</button>${klausur ? '' : '<button class="knopf">Lösung</button>'}<button class="knopf" id="neu">Neue Strecke</button></div>
+      ${s.geprueft ? `<p class="fuss" style="margin-top:12px">${s.tippTyp === a.vorlage ? '<span class="ok">Typ richtig.</span>' : '<span class="falsch">Typ falsch,</span> es war ' + TYPEN[a.vorlage].name + '.'} ${klausur ? 'Punkte: 6 von 10' : 'Wendetangente und Werte sind jetzt eingeblendet.'}</p>` : ''}`
+  } else if (art === 'approx') {
+    inhalt = `
+      <div class="gruppe-titel"><span>GEGEBEN</span></div>
+      <div class="gruppe"><div class="gegeben">Aus der Sprungantwort links: KPS, Tu und Tg selbst ablesen. Dann approximieren.</div></div>
+      <div class="gruppe-titel"><span>VERFAHREN</span></div>
+      <div class="gruppe"><div class="zeile"><span class="l">Verfahren</span><select><option>Wendetangente → P-T2 (T1 ≠ T2)</option><option>n gleiche Zeitkonstanten</option><option>P-T3 mit β</option><option>Ormanns</option><option>Zeitprozentkennwerte</option><option>Strejc (P-T1-Tt)</option></select></div>${zeile('Tg / Tu', '<input type="text" aria-label="Tg durch Tu">')}<div class="zeile"><span class="l">Einsetzbar?</span><span class="w">9,6489 &lt; Tg/Tu &lt; 20,088</span></div></div>
+      <div class="gruppe-titel"><span>ERGEBNIS</span></div>
+      <div class="gruppe">${['α', 'T1', 'T2'].map((l) => `<div class="zeile"><span class="l">${l}</span><input type="text" aria-label="${l}"></div>`).join('')}</div>
+      <div class="knopfreihe"><button class="knopf haupt">Prüfen</button><button class="knopf">Rechenweg zeigen</button></div>`
+  } else {
+    inhalt = `
+      <div class="gruppe-titel"><span>STRECKE</span></div>
+      <div class="gruppe">${zeile('KPS', '2,00')}${zeile('Tu', '3,10', 's')}${zeile('Tg', '7,39', 's')}</div>
+      <div class="gruppe-titel"><span>AUFGABE</span></div>
+      <div class="gruppe"><div class="gegeben">Lege einen PI-Regler nach Chien/Hrones/Reswick für Führungsverhalten ohne Überschwingen aus.</div></div>
+      <div class="gruppe-titel"><span>DEINE WERTE</span></div>
+      <div class="gruppe">${['KPR', 'TN'].map((l) => `<div class="zeile"><span class="l">${l}</span><input type="text" aria-label="${l}"></div>`).join('')}</div>
+      <div class="knopfreihe"><button class="knopf haupt">Prüfen</button><button class="knopf">Im Regelkreis ansehen</button></div>`
+  }
+  document.getElementById('inspektor').innerHTML = `
+    <div class="seg" role="group" aria-label="Aufgabenart" style="display:flex;margin-bottom:4px">
+      ${[['ident', 'Erkennen'], ['approx', 'Approximieren'], ['regler', 'Auslegen']].map(([k, n]) => `<button style="flex:1" data-art="${k}" aria-pressed="${art === k}">${n}</button>`).join('')}
+    </div>${inhalt}
+    ${klausur ? '<p class="fuss" style="margin-top:16px">Klausur: keine Cursor, keine Messwerte, Raster wie auf Papier. Ablesen mit t/tmax = lt/ltmax.</p>' : ''}`
+  document.querySelectorAll('[data-art]').forEach((b) => b.onclick = () => { s.aufgabeArt = b.dataset.art; alles() })
+  document.querySelectorAll('[data-st]').forEach((b) => b.onclick = () => { s.stufe = b.dataset.st; s.geprueft = false; alles() })
+  document.querySelectorAll('[data-typ]').forEach((b) => b.onclick = () => { s.tippTyp = b.dataset.typ; alles() })
+  document.getElementById('pruefen')?.addEventListener('click', () => { s.geprueft = true; alles() })
+  document.getElementById('neu')?.addEventListener('click', () => { const v = Object.keys(TYPEN)[Math.floor(Math.random() * 6)]; s.aufgabe = neueAufgabe(v); s.tippTyp = null; s.geprueft = false; alles() })
+}
+
+function ansichtKreis() {
+  const r = { kp: 0.42, tn: 8.9, tv: 1, tvz: 0.1, pAn: true, iAn: true, dAn: false }
+  const sim = simuliere({ generator: s.generator, bloecke: s.bloecke, regler: r })
+  plan(s.bloecke, s.generator, false, true)
+  document.getElementById('dia-rechts').innerHTML = '<label><input type="checkbox"> Stellgröße</label><label><input type="checkbox" checked> Toleranzband</label>'
+  zeichne(sim, [], false, s.cursor)
+  document.getElementById('inspektor').innerHTML = `
+    <div class="gruppe-titel"><span>PID-REGLER</span></div>
+    <div class="gruppe"><div class="zeile"><span class="l">Anteile</span><div class="seg klein"><button aria-pressed="true">P</button><button aria-pressed="true">I</button><button aria-pressed="false">D</button></div></div>${feldzeile('Proportionalbeiwert KPR', '0,42', '')}${feldzeile('Nachstellzeit TN', '8,9', 's')}</div>
+    <div class="gruppe-titel"><span>EINSTELLREGEL</span></div>
+    <div class="gruppe"><div class="zeile"><span class="l">Regel</span><select><option>C-H-R ohne Überschwingen, Führung</option><option>C-H-R mit Überschwingen, Führung</option><option>C-H-R Störung</option><option>Oppelt</option><option>Samal</option><option>Ziegler/Nichols (Schwingversuch)</option><option>Kuhn</option><option>Kompensation</option><option>Preuß</option><option>Kessler (I-T1)</option></select></div><div class="zeile"><span class="l">Formel</span><span class="w">KPR = 0,34 · Tg/(KPS·Tu)</span></div></div>
+    <div class="knopfreihe"><button class="knopf haupt">Übernehmen</button></div>
+    <div class="gruppe-titel"><span>KENNWERTE</span></div>
+    <div class="gruppe">${zeile('Überschwingen', '0,0', '%')}${zeile('Ausregelzeit', '35,9', 's', 'Band ±5 %')}${zeile('Bleibende Regeldifferenz', '0,001', 'V')}</div>`
+}
+
+function alles() {
+  document.getElementById('drucken-link').hidden = s.modus !== 'aufgabe'
+  if (s.modus === 'strecke') ansichtStrecke()
+  if (s.modus === 'aufgabe') ansichtAufgabe()
+  if (s.modus === 'kreis') ansichtKreis()
+  document.getElementById('leg-ein').textContent = s.modus === 'kreis' ? 'Sollwert w(t)' : 'Stellgröße y(t)'
+}
+
+document.querySelectorAll('#modus button').forEach((b) => b.onclick = () => {
+  s.modus = b.dataset.m; s.auswahl = s.modus === 'kreis' ? 'regler' : 0
+  document.querySelectorAll('#modus button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); alles()
+})
+const themaKnopf = document.getElementById('thema')
+const themaZeigen = () => { const d = s.thema === 'dunkel'; themaKnopf.innerHTML = d ? SONNE : MOND; themaKnopf.title = themaKnopf.ariaLabel = d ? 'Hell einschalten' : 'Dunkel einschalten'; document.documentElement.dataset.thema = s.thema }
+themaKnopf.onclick = () => { s.thema = s.thema === 'dunkel' ? 'hell' : 'dunkel'; themaZeigen(); alles() }
+s.thema = matchMedia('(prefers-color-scheme: dark)').matches ? 'dunkel' : 'hell'
+themaZeigen()
+document.getElementById('schrift').onchange = (e) => { document.documentElement.dataset.schrift = e.target.value; alles() }
+const vorgabe = new URLSearchParams(location.search).get('schrift')
+if (vorgabe) { document.documentElement.dataset.schrift = vorgabe; document.getElementById('schrift').value = vorgabe }
+const h = location.hash.slice(1); if (['aufgabe', 'kreis'].includes(h)) document.querySelector(`[data-m="${h}"]`).click()
+alles()
+addEventListener('resize', alles)
+</script>
+</body>
+</html>

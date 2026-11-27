@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entwurf A4 · Aufgabenblatt</title>
+<style>
+  /* Druckansicht: so wie ein Klausurblatt. Kurve auf Karo, Antwortzeilen, Loesung auf eigener Seite. */
+  @page { size: A4; margin: 14mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e8e8ed; color: #111; font: 11pt/1.45 -apple-system, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  .blatt { width: 210mm; min-height: 297mm; margin: 16px auto; background: #fff; padding: 14mm; box-shadow: 0 2px 12px rgba(0,0,0,0.12); }
+  .kopf { display: flex; justify-content: space-between; border-bottom: 1.5px solid #111; padding-bottom: 4mm; margin-bottom: 6mm; font-size: 10pt; }
+  .kopf b { font-size: 13pt; }
+  h2 { font-size: 12pt; margin: 6mm 0 2mm; }
+  svg { width: 180mm; max-width: 100%; height: auto; display: block; }
+  .karo { stroke: #9cc3ff; stroke-width: 0.12; } .karo2 { stroke: #6aa6ff; stroke-width: 0.25; }
+  .achse { stroke: #111; stroke-width: 0.4; } .t { font: 3.2px sans-serif; fill: #111; }
+  .ein { stroke: #c2185b; stroke-width: 0.45; fill: none; } .aus { stroke: #1b7f3a; stroke-width: 0.55; fill: none; }
+  .gerade { stroke: #111; stroke-width: 0.3; stroke-dasharray: 1.5 1; } .hilf { stroke: #555; stroke-width: 0.25; stroke-dasharray: 0.6 0.8; }
+  .linien { border-top: 1px solid #bbb; height: 9mm; }
+  table { border-collapse: collapse; width: 100%; margin-top: 2mm; } td { border: 1px solid #999; padding: 2mm 3mm; height: 10mm; }
+  .leiste { position: sticky; top: 0; background: rgba(255,255,255,0.9); backdrop-filter: blur(12px); padding: 10px 16px; display: flex; gap: 8px; justify-content: center; border-bottom: 1px solid #ddd; font-size: 13px; }
+  .leiste button, .leiste a { height: 28px; padding: 0 14px; border-radius: 7px; border: 0; background: #e5e5ea; font: 500 13px system-ui; color: #111; text-decoration: none; display: inline-flex; align-items: center; cursor: pointer; }
+  .leiste .haupt { background: #007aff; color: #fff; }
+  @media print { body { background: #fff; } .blatt { margin: 0; box-shadow: none; width: auto; min-height: 0; padding: 0; } .leiste { display: none; } .neue-seite { break-before: page; } }
+</style>
+</head>
+<body>
+<div class="leiste"><a href="a4-apple.html#aufgabe">‹ Zurück</a><button class="haupt" onclick="print()">Drucken</button><span style="align-self:center;color:#666">Entwurf: Aufgabenblatt mit Lösung auf Seite 2</span></div>
+
+<section class="blatt">
+  <div class="kopf"><span><b>Streckenidentifikation · Übungsblatt</b><br>LF8 · Hilfsmittel: Taschenrechner, Lineal, Geodreieck</span><span>Name: ______________________<br>Datum: ____________</span></div>
+  <h2>Aufgabe</h2>
+  <p>Identifizieren Sie die Strecke aus der nachfolgenden Sprungantwort mit allen notwendigen Parametern und zeichnen Sie ein Blockschaltbild.</p>
+  <svg id="kurve" viewBox="0 0 180 110"></svg>
+  <h2>Streckentyp und Begründung</h2>
+  <div class="linien"></div><div class="linien"></div>
+  <h2>Berechnungen</h2>
+  <div class="linien"></div><div class="linien"></div><div class="linien"></div><div class="linien"></div>
+  <h2>Ergebnis / Blockschaltbild</h2>
+  <table><tr><td style="width:50%">KPS =</td><td>Tu =</td></tr><tr><td>Tg =</td><td>Regelbarkeit:</td></tr></table>
+</section>
+
+<section class="blatt neue-seite">
+  <div class="kopf"><span><b>Lösung</b></span><span id="loesung-kopf"></span></div>
+  <svg id="kurve-loesung" viewBox="0 0 180 110"></svg>
+  <h2>Werte</h2>
+  <table id="werte"></table>
+  <p style="color:#555;font-size:9.5pt;margin-top:4mm">Ablesehilfe: t / t<sub>max</sub> = l<sub>t</sub> / l<sub>tmax</sub>. Kleine Ableseabweichungen bis etwa 10 % sind normal.</p>
+</section>
+
+<script type="module">
+import { simuliere } from '/src/rechnen/simulation.ts'
+import { auswerten } from '/src/rechnen/auswertung.ts'
+import { neueAufgabe } from '/src/rechnen/aufgabe.ts'
+const z = (v, s = 2) => v.toLocaleString('de-DE', { minimumFractionDigits: s, maximumFractionDigits: s })
+const a = neueAufgabe('PTnTt')
+const sim = simuliere({ generator: a.generator, bloecke: a.bloecke, regler: null })
+const aw = auswerten(sim, a.bloecke)
+
+function zeichne(id, mitLoesung) {
+  // Zeitachse nur bis zum Einschwingen (mal 1,5), Raster: 5 kleine Kaestchen je glattem Schritt
+  const xE = sim.aus[sim.aus.length - 1], x0 = sim.aus[0]
+  let tS = sim.t[sim.t.length - 1]
+  for (let i = sim.aus.length - 1; i >= 0; i--) if (Math.abs(sim.aus[i] - xE) > 0.01 * Math.abs(xE - x0)) { tS = sim.t[i]; break }
+  const glatt = (w, n) => [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50].find((x) => w / x <= n) || 100
+  const st = glatt(tS * 1.5, 10), T = Math.ceil(tS * 1.5 / st) * st
+  const oben = Math.max(...sim.aus, ...sim.ein) * 1.1
+  const ys = glatt(oben, 6), hi = Math.ceil(oben / ys) * ys
+  const ml = 14, mt = 4, pw = 160, ph = 92
+  const sx = (t) => ml + t / T * pw, sy = (v) => mt + (1 - v / hi) * ph
+  const nt = Math.round(T / st) * 5, ny = Math.round(hi / ys) * 5
+  let h = ''
+  for (let i = 0; i <= nt; i++) h += `<line class="${i % 5 ? 'karo' : 'karo2'}" x1="${ml + i * pw / nt}" x2="${ml + i * pw / nt}" y1="${mt}" y2="${mt + ph}"/>`
+  for (let i = 0; i <= ny; i++) h += `<line class="${i % 5 ? 'karo' : 'karo2'}" x1="${ml}" x2="${ml + pw}" y1="${mt + i * ph / ny}" y2="${mt + i * ph / ny}"/>`
+  h += `<line class="achse" x1="${ml}" x2="${ml + pw}" y1="${mt + ph}" y2="${mt + ph}"/><line class="achse" x1="${ml}" x2="${ml}" y1="${mt}" y2="${mt + ph}"/>`
+  for (let t = 0; t <= T + 1e-9; t += st) h += `<text class="t" x="${sx(t)}" y="${mt + ph + 4.5}" text-anchor="middle">${z(t, Number.isInteger(st) ? 0 : 1)}</text>`
+  for (let v = 0; v <= hi + 1e-9; v += ys) h += `<text class="t" x="${ml - 2}" y="${sy(v) + 1.2}" text-anchor="end">${z(v, ys < 0.5 ? 2 : ys < 1 ? 1 : 0)}</text>`
+  h += `<text class="t" x="${ml + pw}" y="${mt + ph + 9}" text-anchor="end">t in s</text><text class="t" x="${ml + 1.5}" y="${mt + 4}">y(t), x(t) in V</text>`
+  const sicht = sim.t.map((t, i) => i).filter((i) => sim.t[i] <= T)
+  const p = (k) => sicht.map((i, j) => (j ? 'L' : 'M') + sx(sim.t[i]).toFixed(2) + ' ' + sy(k[i]).toFixed(2)).join('')
+  h += `<path class="ein" d="${p(sim.ein)}"/><path class="aus" d="${p(sim.aus)}"/>`
+  if (mitLoesung) for (const k of aw.konstruktion) if (k.art === 'gerade' || k.art === 'hilfslinie') h += `<line class="${k.art === 'gerade' ? 'gerade' : 'hilf'}" x1="${sx(Math.min(k.t1, T))}" y1="${sy(k.x1)}" x2="${sx(Math.min(k.t2, T))}" y2="${sy(k.x2)}"/>`
+  document.getElementById(id).innerHTML = h
+}
+zeichne('kurve', false); zeichne('kurve-loesung', true)
+document.getElementById('loesung-kopf').textContent = 'P-Tn-Tt-Strecke, Wendetangente'
+const w = (id) => aw.werte.find((k) => k.id === id).wert
+document.getElementById('werte').innerHTML = `<tr><td>KPS = Δx / Δy = ${z(w('ks'))}</td><td>Tu = ${z(w('tu'))} s</td></tr><tr><td>Tg = ${z(w('tg'))} s</td><td>Tu / Tg = ${z(w('q'))}</td></tr>`
+</script>
+</body>
+</html>
