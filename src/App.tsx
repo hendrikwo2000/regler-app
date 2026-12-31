@@ -5,6 +5,9 @@ import type { Darstellung } from './teile/Regelkreisplan'
 import { PRAXIS, VOLT } from './rechnen/groessen'
 import type { GroessenId } from './rechnen/groessen'
 import { Groesse } from './teile/groesse'
+import { bloeckeFuer, leseReihe, messSimulation, sprungAus, vorschlag } from './rechnen/messdaten'
+import MessdatenGruppe from './teile/Messdaten'
+import type { Messung } from './teile/Messdaten'
 import { simuliere } from './rechnen/simulation'
 import type { Simulation } from './rechnen/simulation'
 import { auswerten, auswertenKreis, auswertenStoerung, ausGerade } from './rechnen/auswertung'
@@ -74,6 +77,9 @@ export default function App() {
   const [reglerVorbelegt, setReglerVorbelegt] = useState(() => startModus() === 'kreis')
   const [auswahl, setAuswahl] = useState<string>(() => (startModus() === 'kreis' ? 'regler' : 'gen'))
   const [darstellung, setDarstellungRoh] = useState<Darstellung>('einfach')
+  // Geladene Messdaten ersetzen in der Ansicht Strecke die eigene Strecke
+  const [messung, setMessung] = useState<Messung | null>(null)
+  const [ladeFehler, setLadeFehler] = useState('')
   // Praxisbeispiel im Regelkreis: eigener Stand, damit "Allgemein" (V), Strecke und Aufgabe unberuehrt bleiben
   const [groesse, setGroesseRoh] = useState<GroessenId>('allg')
   const [praxisStand, setPraxisStand] = useState<{ bloecke: Block[]; generator: Generator; regler: Regler } | null>(null)
@@ -157,23 +163,49 @@ export default function App() {
   const setKRegler = (r: Regler) => (ps ? setPraxisStand({ ...ps, regler: r }) : setRegler(r))
   const einheit = praxis?.einheit ?? VOLT
 
+  /** Eine oder zwei Dateien: Namen mit "y" vorn sind die Stellgroesse */
+  const ladeDateien = async (dateien: File[]) => {
+    const gelesen: { name: string; reihe: Exclude<ReturnType<typeof leseReihe>, { fehler: string }> }[] = []
+    for (const d of dateien.slice(0, 2)) {
+      const reihe = leseReihe(await d.text())
+      if ('fehler' in reihe) { setLadeFehler(`${d.name}: ${reihe.fehler}`); return }
+      gelesen.push({ name: d.name, reihe })
+    }
+    const y = gelesen.find((g) => /^y/i.test(g.name)) ?? (gelesen.length === 2 ? gelesen.find((g) => new Set(g.reihe.v).size <= 3) : undefined)
+    const x = gelesen.find((g) => g !== y)
+    const nurY = !x && y && messung
+    if (!x && !nurY) { setLadeFehler('Bitte zuerst die Datei mit der Regelgröße x laden.'); return }
+    setLadeFehler('')
+    setMessung(nurY ? { ...messung, y } : { x: x!, y: y ?? null, hand: { amp: 1, offset: 0, td: 0 }, art: null, glatt: false })
+    setZoom(null)
+    setGemerkt([])
+    setApproxWahl(null)
+  }
+  const mess = modus === 'strecke' ? messung : null
+  const messSim = useMemo(
+    () => (mess ? messSimulation(mess.x.reihe, mess.y?.reihe ?? null, mess.y ? sprungAus(mess.y.reihe) : mess.hand, mess.glatt) : null),
+    [mess],
+  )
+  const messVorschlag = useMemo(() => (messSim ? vorschlag(messSim) : 'PTn'), [messSim])
+  const messBloecke = useMemo(() => (messSim ? bloeckeFuer(mess?.art ?? messVorschlag, messSim) : null), [messSim, mess?.art, messVorschlag])
+
   // ---------- Rechnen ----------
   // Steuerung: Ansicht Regelkreis, gerechnet wird aber die offene Strecke
   const steuern = modus === 'kreis' && darstellung === 'steuer'
   const kreis = modus === 'kreis' && !steuern
   const aufgabeAktiv = modus === 'aufgabe' && stand
-  const aktBloecke = aufgabeAktiv ? stand.aufgabe.bloecke : kBloecke
-  const aktGenerator = aufgabeAktiv ? stand.aufgabe.generator : kGenerator
+  const aktBloecke = aufgabeAktiv ? stand.aufgabe.bloecke : messBloecke ?? kBloecke
+  const aktGenerator = aufgabeAktiv ? stand.aufgabe.generator : messSim?.generator ?? kGenerator
   const simGenerator = useMemo(() => (steuern ? steuerGenerator(aktBloecke, aktGenerator) : aktGenerator), [steuern, aktBloecke, aktGenerator])
   const basisDauer = praxis ? praxis.dauer : automatischeDauer(aktBloecke, aktGenerator, kreis)
   const stoerZeit = zZeit ?? basisDauer
   const gestoert = modus === 'kreis' && zHoehe !== 0
-  const dauer = !aufgabeAktiv && dauerManuell ? dauerManuell : gestoert ? (praxis ? stoerZeit + basisDauer : glatt(stoerZeit + basisDauer)) : basisDauer
+  const dauer = messSim ? messSim.dauer : !aufgabeAktiv && dauerManuell ? dauerManuell : gestoert ? (praxis ? stoerZeit + basisDauer : glatt(stoerZeit + basisDauer)) : basisDauer
   const stoerung = useMemo(() => (gestoert ? { hoehe: zHoehe, zeit: stoerZeit } : undefined), [gestoert, zHoehe, stoerZeit])
 
   const sim = useMemo(
-    () => simuliere({ generator: simGenerator, bloecke: aktBloecke, regler: kreis ? kRegler : null, dauer, stoerung }),
-    [simGenerator, aktBloecke, kreis, kRegler, dauer, stoerung],
+    () => messSim ?? simuliere({ generator: simGenerator, bloecke: aktBloecke, regler: kreis ? kRegler : null, dauer, stoerung }),
+    [messSim, simGenerator, aktBloecke, kreis, kRegler, dauer, stoerung],
   )
   // Lauf ohne z: Fuehrungskennwerte bleiben von der Stoerung unberuehrt
   const simOhne = useMemo(
@@ -211,12 +243,16 @@ export default function App() {
   const ersatzVerfahren = modus === 'strecke' ? approxWahl : aufgabeAktiv && stand.aufgabe.art === 'approximieren' && zeigeLoesung ? stand.aufgabe.verfahren ?? null : null
   const ersatz: Simulation | null = useMemo(() => {
     const a = approx?.find((x) => x.verfahren === ersatzVerfahren)
-    return a && a.ersatz.length ? simuliere({ generator: aktGenerator, bloecke: a.ersatz, regler: null, dauer }) : null
-  }, [approx, ersatzVerfahren, aktGenerator, dauer])
+    if (!a || !a.ersatz.length) return null
+    const e = simuliere({ generator: aktGenerator, bloecke: a.ersatz, regler: null, dauer })
+    // eine Messung beginnt nicht unbedingt bei KPS * Offset: Ersatzkurve auf ihren Anfang legen
+    const versatz = messSim ? messSim.aus[0] - e.aus[0] : 0
+    return versatz ? { ...e, aus: e.aus.map((x) => x + versatz) } : e
+  }, [approx, ersatzVerfahren, aktGenerator, dauer, messSim])
 
   const [cursor, setCursor] = useState<Cursor>(() => startCursor(dauer, aktGenerator.td))
   const aufgabeId = aufgabeAktiv ? stand.aufgabe : null
-  useEffect(() => { setCursor(startCursor(dauer, aktGenerator.td)) }, [modus, vorlage, aufgabeId, groesse]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setCursor(startCursor(dauer, aktGenerator.td)) }, [modus, vorlage, aufgabeId, groesse, messung?.x, messung?.y]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setCursor((c) => (c.t1 > dauer || c.t2 > dauer ? startCursor(dauer, aktGenerator.td) : c)) }, [dauer, aktGenerator.td])
 
   // ---------- Diagramm ----------
@@ -224,7 +260,7 @@ export default function App() {
   if (modus === 'aufgabe' && (!zeigeLoesung || stand?.aufgabe.art === 'auslegen')) konstruktion = []
   if (steuern || (modus !== 'aufgabe' && !konstruktionAn)) konstruktion = []
   if (stoerung && staw) konstruktion = [...konstruktion, { art: 'hilfslinie', t1: stoerung.zeit, x1: 0, t2: stoerung.zeit, x2: simOhne.generator.offset + (steuern ? kGenerator.amp : simOhne.generator.amp) }]
-  const alte = modus === 'aufgabe' || steuern ? [] : gemerkt.filter((g) => g.an && g.sim.geschlossen === kreis).map((g) => g.sim)
+  const alte = modus === 'aufgabe' || steuern || mess ? [] : gemerkt.filter((g) => g.an && g.sim.geschlossen === kreis).map((g) => g.sim)
 
   const merken = () => {
     const text = kreis
@@ -271,7 +307,7 @@ export default function App() {
         <div className="rechts">
           {modus === 'aufgabe'
             ? <button className="ikon" type="button" onClick={() => setDruck(true)} title="Aufgabenblatt drucken" aria-label="Aufgabenblatt drucken">{ICON.drucken}</button>
-            : !steuern && <button className="ikon" type="button" onClick={merken} title="Kurve merken" aria-label="Kurve merken">{ICON.merken}</button>}
+            : !steuern && !mess && <button className="ikon" type="button" onClick={merken} title="Kurve merken" aria-label="Kurve merken">{ICON.merken}</button>}
           <button
             className="ikon" type="button"
             onClick={() => { setThema(thema === 'dunkel' ? 'hell' : 'dunkel'); setThemaGewaehlt(true) }}
@@ -288,13 +324,14 @@ export default function App() {
             generator={aktGenerator} regler={kRegler} groesse={groesse} setGroesse={setGroesse}
             auswahl={auswahl} setAuswahl={setAuswahl}
             darstellung={darstellung} setDarstellung={setDarstellung} stoerhoehe={zHoehe}
+            messung={mess ? { x: mess.x.name, y: mess.y?.name ?? null } : null} ladeDateien={ladeDateien} ladeFehler={ladeFehler}
             raetsel={stand?.aufgabe.art === 'auslegen' ? 'Strecke (Werte gegeben)' : 'Strecke'}
           />
 
           <section className="diagramm-flaeche" aria-label="Sprungantwort">
             <div className="dia-kopf">
               <div className="legende">
-                <span><i style={{ background: 'var(--kurve-ein)' }} />{legende[0]}</span>
+                <span><i style={{ background: 'var(--kurve-ein)' }} />{legende[0]}{mess && !mess.y ? ' (angenommen)' : ''}</span>
                 <span><i style={{ background: 'var(--blau)' }} />{legende[1]}</span>
                 {ersatz && <span><i style={{ background: 'var(--label)' }} />Ersatzstrecke</span>}
                 {stoerung && <span>z = {zahl(stoerung.hoehe, 2)} {einheit.y} ab {zahl(stoerung.zeit, 1)} s</span>}
@@ -333,15 +370,15 @@ export default function App() {
         <aside className="inspektor" aria-label="Inspektor">
           {modus === 'strecke' && (
             <>
-              <BlockGruppe
+              {mess ? <MessdatenGruppe m={mess} aendern={(m) => { setMessung(m); setApproxWahl(null); setZoom(null) }} vorschlag={messVorschlag} /> : <BlockGruppe
                 auswahl={auswahl} setAuswahl={setAuswahl} bloecke={bloecke} setBloecke={(b) => { setBloecke(b); setApproxWahl(null) }}
                 generator={generator} setGenerator={setGenerator} regler={regler} setRegler={setRegler}
                 dauer={dauer} dauerManuell={dauerManuell !== null} setDauer={setDauerManuell}
-              />
+              />}
               <StreckenKennwerte aw={aw} />
               {approx && <ApproxGruppe liste={approx} gewaehlt={approxWahl} setGewaehlt={setApproxWahl} />}
               <MessungGruppe sim={sim} cursor={cursor} />
-              <GemerktGruppe liste={gemerkt.filter((g) => !g.sim.geschlossen)} schalten={schalteGemerkt} entfernen={entferneGemerkt} />
+              <GemerktGruppe liste={mess ? [] : gemerkt.filter((g) => !g.sim.geschlossen)} schalten={schalteGemerkt} entfernen={entferneGemerkt} />
             </>
           )}
           {kreis && kaw && daten && (

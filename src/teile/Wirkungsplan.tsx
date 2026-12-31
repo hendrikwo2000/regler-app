@@ -34,6 +34,10 @@ interface Props {
   darstellung: Darstellung
   setDarstellung: (d: Darstellung) => void
   stoerhoehe: number
+  /** geladene Messung (nur Ansicht Strecke), sonst null */
+  messung: { x: string; y: string | null } | null
+  ladeDateien: (d: File[]) => void
+  ladeFehler: string
   groesse: GroessenId
   setGroesse: (g: GroessenId) => void
 }
@@ -136,7 +140,12 @@ export default function Wirkungsplan(p: Props) {
             </select>
           </label>
         )}
-        {!p.ohneVorlage && !praxis && (
+        {p.modus === 'strecke' && (
+          <label className="knopf laden">Messdaten laden
+            <input type="file" multiple accept=".sim,.csv,.txt" onChange={(e) => { p.ladeDateien([...(e.target.files ?? [])]); e.target.value = '' }} />
+          </label>
+        )}
+        {!p.ohneVorlage && !praxis && !p.messung && (
           <label className="vorlage"><span>Vorlage</span>
             <select className="auswahl" value={p.vorlage} onChange={(e) => p.setVorlage(e.target.value)}>
               {Object.entries(ALLE_VORLAGEN).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
@@ -154,7 +163,13 @@ export default function Wirkungsplan(p: Props) {
         />
       ) : (
       <div className="plan" ref={plan}>
-        {aufgabe ? (
+        {p.messung ? (
+          <>
+            {fest(SYMBOL.generator, 'Sprung y', p.messung.y ?? 'von Hand')}{pfeil}
+            {fest(SYMBOL.anzeige, 'Messstrecke', 'gemessen')}{pfeil}
+            {fest(SYMBOL.anzeige, 'Anzeige x(t)', p.messung.x)}
+          </>
+        ) : aufgabe ? (
           <>
             {fest(SYMBOL.generator, 'Sprung y', generatortext(p.generator))}{pfeil}
             <span className="block raetsel"><Symbol pfad="" raetsel /><span><span className="name">{p.raetsel ?? 'Strecke'}</span><span className="param">Werte verdeckt</span></span></span>{pfeil}
@@ -170,6 +185,7 @@ export default function Wirkungsplan(p: Props) {
         )}
       </div>
       )}
+      {p.modus === 'strecke' && p.ladeFehler && <p className="fuss" role="alert" style={{ color: 'var(--rot)' }}>{p.ladeFehler}</p>}
       {palette && (
         <div className="palette-fenster" style={palettePos} role="dialog" aria-label="Block anhängen">
           <div className="palette">
