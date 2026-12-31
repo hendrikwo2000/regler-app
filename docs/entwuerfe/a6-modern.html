@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entwurf A6: modernere Looks</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:13px/18px -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--text);background:var(--grund)}
+header{display:flex;align-items:center;gap:12px;height:52px;padding:0 16px;background:var(--leiste);border-bottom:1px solid var(--linie)}
+header b{font-size:15px;min-width:200px}.mitte{margin:0 auto}
+.werkzeuge{display:flex;gap:12px;align-items:center;grid-column:1/-1}.werkzeuge .rechts{margin-left:auto}
+button,select{font:inherit;color:var(--text);cursor:pointer;border:0;background:var(--fuell);border-radius:var(--r2);padding:4px 12px}
+.gruppe{display:inline-flex;background:var(--fuell);border-radius:var(--r2);padding:2px}
+.gruppe button{background:transparent;padding:3px 12px}
+.gruppe button[aria-pressed=true]{background:var(--an);color:var(--an-text);box-shadow:var(--schatten)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:var(--abstand);padding:var(--abstand);align-items:start}
+.links{display:grid;gap:var(--abstand);min-width:0}
+.feldr,.plan{background:var(--flaeche);border-radius:var(--r);box-shadow:var(--schatten);border:var(--kante)}
+.plan{overflow-x:auto}.plan svg{display:block;width:100%;min-width:760px;max-height:236px;height:auto;margin:auto}
+#bild{display:block;width:100%;height:clamp(200px,calc(100vh - 480px),520px)}
+h2{font-size:13px;margin:0;padding:8px 14px 0;font-weight:600}
+.inhalt{padding:6px 14px 12px}
+#mess{display:grid;grid-template-columns:repeat(3,1fr);margin:0 14px;border-top:1px solid var(--linie)}
+#mess div{display:flex;gap:10px;align-items:baseline;padding:7px 0}#mess span{color:var(--leise)}#mess b{font-size:14px}
+p{margin:8px 0 0;color:var(--leise);font-size:12px}
+label{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:6px 0}
+/* Schieber mit Raster */
+.feld{display:grid;grid-template-columns:1fr auto;padding:8px 0}.feld+.feld{border-top:1px solid var(--linie)}
+.feld output{font-weight:600}.feld>*:nth-child(n+3){grid-column:1/-1}
+.feld input{-webkit-appearance:none;appearance:none;width:100%;height:22px;margin:2px 0 0;background:transparent}
+.feld input::-webkit-slider-runnable-track{height:var(--spur);border-radius:9px;background:var(--fuell2)}
+.feld input::-webkit-slider-thumb{-webkit-appearance:none;width:var(--knopfb);height:var(--knopfh);margin-top:calc((var(--spur) - var(--knopfh))/2);border-radius:var(--knopfr);background:var(--knopf);box-shadow:var(--knopfschatten)}
+.feld i{display:block;height:5px;margin:0 calc(var(--knopfb)/2);border-right:1px solid var(--strich);background:repeating-linear-gradient(90deg,var(--strich) 0 1px,transparent 1px calc(100%/var(--teile)))}
+.feld small{display:flex;justify-content:space-between;color:var(--leise);font-size:10px}
+/* Wirkungsplan */
+.b{cursor:pointer}.b rect,.b circle{fill:var(--block);stroke:var(--blockrand);stroke-width:var(--strichb);rx:var(--blockr)}
+.b.wahl rect{stroke:var(--akzent);stroke-width:2.5;fill:var(--wahlflaeche)}
+svg text{fill:var(--text);font-size:14px}svg .k{font-style:italic;font-family:"Times New Roman",serif;font-size:18px}
+svg .r{font-size:11px;fill:var(--leise)}
+.l{stroke:var(--leitung);stroke-width:1.4;fill:none}.rahmen{stroke:var(--strich);stroke-width:1;fill:none;rx:var(--blockr)}
+.plan marker path{fill:var(--leitung)!important}
+.gitter{stroke:var(--linie);stroke-width:1;fill:none}.soll{stroke:var(--leise);stroke-dasharray:6 4;fill:none}
+.stoer{stroke:var(--strich);stroke-dasharray:2 4}.kurve{fill:none;stroke:var(--akzent);stroke-width:2.2}
+.cursor{stroke:var(--strich);stroke-width:1}.punkt{fill:var(--flaeche);stroke:var(--akzent);stroke-width:2}
+
+/* A: Apple - helle Gruppen ohne Rahmen, Systemblau */
+body{--grund:#f5f5f7;--leiste:rgba(255,255,255,.8);--flaeche:#fff;--text:#1d1d1f;--leise:#6e6e73;--linie:#e5e5ea;--strich:#c7c7cc;--leitung:#3a3a3c;
+ --fuell:rgba(118,118,128,.12);--fuell2:#e5e5ea;--an:#fff;--an-text:#1d1d1f;--akzent:#007aff;--block:#f2f2f7;--blockrand:#d1d1d6;--wahlflaeche:#e8f2ff;
+ --r:14px;--r2:8px;--blockr:10px;--strichb:1;--kante:0;--schatten:0 1px 2px rgba(0,0,0,.06),0 0 0 .5px rgba(0,0,0,.08);--abstand:16px;
+ --spur:4px;--knopfb:22px;--knopfh:22px;--knopfr:50%;--knopf:#fff;--knopfschatten:0 1px 4px rgba(0,0,0,.25),0 0 0 .5px rgba(0,0,0,.1)}
+/* B: Labor - dunkel wie ein Messgeraet, eine Signalfarbe */
+body.labor{--grund:#111315;--leiste:#16191c;--flaeche:#181b1f;--text:#e8eaed;--leise:#8d959e;--linie:#2a2f35;--strich:#4a525b;--leitung:#aab2bb;
+ --fuell:#23282e;--fuell2:#2f353c;--an:#e8eaed;--an-text:#111315;--akzent:#3ddc97;--block:#1f2429;--blockrand:#424a53;--wahlflaeche:#1b2e27;
+ --r:6px;--r2:5px;--blockr:4px;--strichb:1;--kante:1px solid #262b31;--schatten:none;--abstand:8px;
+ --spur:3px;--knopfb:10px;--knopfh:20px;--knopfr:3px;--knopf:#3ddc97;--knopfschatten:none}
+/* C: Klar - weiss, ohne Kaesten, schwarz mit einem Orange */
+body.klar{--grund:#fff;--leiste:#fff;--flaeche:#fff;--text:#111;--leise:#777;--linie:#ececec;--strich:#bbb;--leitung:#111;
+ --fuell:#f3f3f3;--fuell2:#e8e8e8;--an:#111;--an-text:#fff;--akzent:#e8590c;--block:#fff;--blockrand:#111;--wahlflaeche:#fff4ec;
+ --r:0px;--r2:999px;--blockr:27px;--strichb:1.4;--kante:0;--schatten:none;--abstand:20px;
+ --spur:2px;--knopfb:16px;--knopfh:16px;--knopfr:50%;--knopf:#111;--knopfschatten:0 0 0 3px #fff}
+body.klar .links .feldr{border-top:1px solid var(--linie)}body.klar aside{border-left:1px solid var(--linie);min-height:calc(100vh - 92px)}
+body.klar .feld output{font-size:20px;line-height:24px}
+@media(max-width:800px){main{grid-template-columns:1fr}}
+</style>
+<header>
+  <b>Regelstrecke</b>
+  <span class="gruppe mitte"><button>Strecke</button><button>Aufgabe</button><button aria-pressed="true">Regelkreis</button></span>
+  <span class="gruppe" id="look"><button data-v="" aria-pressed="true">A: Apple</button><button data-v="labor" aria-pressed="false">B: Labor</button><button data-v="klar" aria-pressed="false">C: Klar</button></span>
+</header>
+<main>
+  <div class="werkzeuge">
+    <span class="gruppe" id="dar"><button data-v="einfach" aria-pressed="true">Einfach</button><button data-v="norm" aria-pressed="false">DIN IEC</button><button data-v="steuer" aria-pressed="false">Steuerung</button></span>
+    <span class="rechts">Geregelt wird <select id="art"></select></span>
+    <button>Messdaten laden</button>
+  </div>
+  <div class="links">
+    <section class="plan"><svg id="plan"></svg></section>
+    <section class="feldr"><h2 id="titel">Verlauf</h2><svg id="bild"></svg><div id="mess"></div></section>
+  </div>
+  <aside class="feldr"><h2 id="bname"></h2><div class="inhalt" id="einst"></div></aside>
+</main>
+<script>
+const ARTEN={
+ temp:{name:"Temperatur (Heizung)",x:"Temperatur",e:"°C",strecke:"Raum",stell:"Heizventil",steller:"Antrieb",mess:"Fühler",z:"Fenster auf",typ:"PTn",ks:.8,t1:60,t2:20,tt:5,kp:3,tn:80,w:50,zw:-20,ende:900},
+ stand:{name:"Füllstand (Tank)",x:"Füllstand",e:"cm",strecke:"Tank",stell:"Zulaufventil",steller:"Antrieb",mess:"Drucksensor",z:"Abfluss",typ:"I",ks:.05,t1:3,t2:0,tt:0,kp:1,tn:80,w:40,zw:-15,ende:400},
+ dreh:{name:"Drehzahl (Motor)",x:"Drehzahl",e:"1/min",strecke:"Motor",stell:"Leistungsteil",steller:"PWM",mess:"Tacho",z:"Last",typ:"PTn",ks:30,t1:.8,t2:.2,tt:0,kp:.08,tn:.9,w:1500,zw:-15,ende:12},
+ druck:{name:"Druck (Behälter)",x:"Druck",e:"bar",strecke:"Kessel",stell:"Regelventil",steller:"Stellantrieb",mess:"Manometer",z:"Entnahme",typ:"PTn",ks:.1,t1:8,t2:0,tt:2,kp:12,tn:9,w:5,zw:-10,ende:100}
+};
+const $=i=>document.getElementById(i);
+let art="temp",dar="einfach",wahl="regler",s={...ARTEN.temp};
+
+function zeichnePlan(){
+  const a=ARTEN[art];let o=`<defs><marker id="p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor" style="fill:var(--text)"/></marker></defs>`;
+  const L=(d,pfeil=true)=>o+=`<path class="l" d="${d}" ${pfeil?'marker-end="url(#p)"':''}/>`;
+  const T=(x,y,t,c="",an="middle")=>o+=`<text x="${x}" y="${y}" class="${c}" text-anchor="${an}">${t}</text>`;
+  const B=(id,x,y,b,t,u)=>{o+=`<g class="b ${wahl===id?'wahl':''}" data-id="${id}" tabindex="0"><rect x="${x}" y="${y}" width="${b}" height="54"/>`;T(x+b/2,y+(u?24:32),t);if(u)T(x+b/2,y+42,u,"r");o+="</g>"};
+  const K=(x,y)=>o+=`<g class="b"><circle cx="${x}" cy="${y}" r="11"/></g>`;
+  const P=(x,y)=>o+=`<circle cx="${x}" cy="${y}" r="4" style="fill:var(--text)"/>`;
+  const R=(x,y,b,h,t,d)=>{o+=`<rect class="rahmen" x="${x}" y="${y}" width="${b}" height="${h}" stroke-dasharray="${d}"/>`;T(x+b-6,y+15,t,"r","end")};
+  const y=130;let hoehe=270;
+  if(dar==="einfach"){
+    L(`M20 ${y}H159`);K(170,y);L(`M181 ${y}H319`);L(`M469 ${y}H599`);L(`M769 ${y}H970`);
+    B("regler",320,y-27,150,"Regler","PI");B("strecke",600,y-27,170,"Regelstrecke",a.strecke);
+    L(`M685 40V${y-28}`);P(860,y);L(`M860 ${y}V225H170V${y+12}`);T(152,y+28,"–");
+    T(80,y-24,"Führungsgröße");T(80,y+22,"w","k");T(250,y-24,"Regelabweichung");T(250,y+22,"e","k");
+    T(535,y-24,"Stellgröße");T(535,y+22,"y","k");T(915,y-24,"Regelgröße");T(915,y+22,"x","k");
+    T(695,52,"z · "+a.z,"","start");T(515,218,"Rückführung");
+  }else if(dar==="norm"){
+    R(150,62,210,128,"Regler","10 4 2 4");R(140,40,385,160,"Regeleinrichtung","8 5");R(405,72,285,108,"Stelleinrichtung","10 4 2 4");
+    L(`M15 ${y}H39`);B("bildner",40,y-27,85,"w-Bildner");L(`M125 ${y}H174`);K(185,y);L(`M196 ${y}H219`);
+    B("regler",220,y-27,120,"Regelglied","PI");L(`M340 ${y}H419`);B("steller",420,y-27,95,"Steller",a.steller);L(`M515 ${y}H569`);
+    B("stell",570,y-27,105,"Stellglied",a.stell);L(`M675 ${y}H709`);B("strecke",710,y-27,130,"Regelstrecke",a.strecke);L(`M840 ${y}H975`);
+    L(`M775 22V${y-28}`);P(880,y);L(`M880 ${y}V242H561`);B("mess",440,215,120,"Messglied",a.mess);L(`M440 242H185V${y+12}`);
+    T(168,y+28,"–");T(20,y-8,"c","k");T(145,y-8,"w","k");T(208,y-8,"e","k");T(385,y-8,"m","k");T(545,y-8,"y","k");T(925,y-8,"x","k");T(198,232,"r","k");T(787,34,"z","k","start");
+  }else{
+    hoehe=200;R(130,50,430,130,"Steuereinrichtung","8 5");R(345,75,365,100,"Stelleinrichtung","10 4 2 4");
+    L(`M30 ${y}H179`);B("regler",180,y-27,150,"Steuerglied","fest: y = w / KS");L(`M330 ${y}H389`);B("steller",390,y-27,110,"Steller",a.steller);L(`M500 ${y}H579`);
+    B("stell",580,y-27,115,"Stellglied",a.stell);L(`M695 ${y}H739`);B("strecke",740,y-27,140,"Steuerstrecke",a.strecke);L(`M880 ${y}H975`);
+    L(`M810 20V${y-28}`);T(70,y-8,"c","k");T(360,y-8,"m","k");T(545,y-8,"y","k");T(930,y-8,"x","k");T(822,34,"z","k","start");
+  }
+  $("plan").setAttribute("viewBox",`0 0 990 ${hoehe}`);$("plan").innerHTML=o;
+}
+
+function rechne(){
+  const n=3000,dt=s.ende/n,kette=[0,0],puffer=Array(Math.round(s.tt/dt)).fill(0);let iAnteil=0,x=0;const werte=[];
+  for(let i=0;i<=n;i++){
+    const t=i*dt,z=t>=s.ende*.6?s.zw:0;let y;
+    if(dar==="steuer") y=s.w/s.ks;
+    else{const e=s.w-x;iAnteil+=e*dt/s.tn;y=s.kp*(e+iAnteil)}
+    let v=y+z;
+    if(puffer.length){puffer.push(v);v=puffer.shift()}
+    if(s.typ==="I"){kette[0]+=s.ks*v*dt;v=kette[0];if(s.t1){kette[1]+=(v-kette[1])*dt/s.t1;v=kette[1]}}
+    else{v*=s.ks;[s.t1,s.t2].forEach((T,j)=>{if(T){kette[j]+=(v-kette[j])*dt/T;v=kette[j]}})}
+    x=v;werte.push(x);
+  }
+  return werte;
+}
+
+function zeichneBild(){
+  const a=ARTEN[art],w=rechne(),max=Math.min(Math.max(s.w,...w)*1.12,s.w*3),min=0;
+  const B=$("bild").clientWidth,H=$("bild").clientHeight,R=B-20,U=H-40,br=R-60;$("bild").setAttribute("viewBox",`0 0 ${B} ${H}`);const X=i=>60+i/3000*br,Y=v=>U-(Math.min(Math.max(v,min),max)-min)/(max-min)*(U-30),zahl=v=>v.toLocaleString("de-DE",{maximumFractionDigits:max<10?1:0});
+  let o="";
+  for(let i=0;i<=5;i++){const v=max*i/5,gx=60+br/5*i;
+    o+=`<path d="M60 ${Y(v)}H${R} M${gx} 30V${U}" class="gitter"/><text x="52" y="${Y(v)+4}" text-anchor="end" class="r">${zahl(v)}</text><text x="${gx}" y="${U+18}" text-anchor="middle" class="r">${(s.ende*i/5).toLocaleString("de-DE")}</text>`}
+  o+=`<path class="l" d="M60 30V${U}H${R}"/><text x="60" y="18">x in ${a.e}</text><text x="${R}" y="${U+34}" text-anchor="end" class="r">t in s</text>`;
+  o+=`<path d="M60 ${Y(s.w)}H${R}" class="soll"/><text x="${R-6}" y="${Y(s.w)-6}" text-anchor="end" class="r">w = ${zahl(s.w)} ${a.e}</text>`;
+  if(s.zw)o+=`<path d="M${X(1800)} 30V${U}" class="stoer"/><text x="${X(1800)+6}" y="44" class="r">z: ${a.z}</text>`;
+  o+=`<path d="M${w.map((v,i)=>X(i)+" "+Y(v)).join("L")}" class="kurve"/>`;
+  const mess=[.15,.5].map(p=>{const i=Math.round(3000*p);o+=`<path d="M${X(i)} 30V${U}" class="cursor"/><circle cx="${X(i)}" cy="${Y(w[i])}" r="4" class="punkt"/>`;return {t:s.ende*p,x:w[i]}});
+  const sp=(n,t,x)=>`<div><span>${n}</span><b>${zahlde(t)} s</b><span>${x}</span></div>`;
+  $("mess").innerHTML=sp("Cursor 1",mess[0].t,`x = ${zahlde(mess[0].x)} ${a.e}`)+sp("Cursor 2",mess[1].t,`x = ${zahlde(mess[1].x)} ${a.e}`)+sp("Differenz",mess[1].t-mess[0].t,`Δx = ${zahlde(mess[1].x-mess[0].x)} ${a.e}`);
+  $("bild").innerHTML=o;$("titel").textContent=`${a.x} über der Zeit`;
+}
+
+const zahlde=v=>(+v).toLocaleString("de-DE",{maximumFractionDigits:2});
+function bereich(k){const a=ARTEN[art];
+  if(k==="kp")return [0,Math.max(5,a.kp*3)>5?Math.ceil(a.kp*2):5,a.kp<.2?.01:.1];
+  if(k==="tn")return a.tn<2?[.1,5,.1]:[1,Math.ceil(a.tn*2.5/10)*10,1];
+  if(k==="w")return [0,Math.ceil(a.w*2),a.w>500?10:1];
+  if(k==="zw")return [-50,50,1];
+  if(k==="ks")return [0,a.ks*3,a.ks/20];
+  return k==="tt"?[0,20,.5]:[0,Math.max(10,a[k]*3),a[k]<2?.1:1]}
+function einstellungen(){
+  const a=ARTEN[art],f=(k,t)=>{const [lo,hi,st]=bereich(k);return `<div class="feld"><span>${t}</span><output>${zahlde(s[k])}</output><input type="range" data-k="${k}" min="${lo}" max="${hi}" step="${st}" value="${s[k]}" aria-label="${t}"><i style="--teile:10"></i><small><span>${zahlde(lo)}</span><span>${zahlde(hi)}</span></small></div>`};
+  const namen={regler:dar==="steuer"?"Steuerglied":dar==="norm"?"Regelglied (PI)":"Regler (PI)",strecke:"Strecke",steller:"Steller: "+a.steller,stell:"Stellglied: "+a.stell,mess:"Messglied: "+a.mess,bildner:"Führungsgrößenbildner"};
+  let h="";
+  if(wahl==="regler")h=(dar==="steuer"?"":f("kp","Beiwert KPR")+f("tn","Nachstellzeit TN in s"))+f("w",`Sollwert in ${a.e}`);
+  else if(wahl==="strecke")h=`<label>Typ<select data-k="typ"><option value="PTn">P mit Verzögerung</option><option value="I">I-Strecke</option></select></label>`+f("ks",s.typ==="I"?"KIS":"KPS")+f("t1","T1 in s")+(s.typ==="I"?"":f("t2","T2 in s"))+f("tt","Totzeit Tt in s")+f("zw",`Störung z (${a.z})`);
+  else if(wahl==="bildner")h=f("w",`Sollwert w in ${a.e}`)+"<p>Macht aus der Zielgröße c die Führungsgröße w.</p>";
+  else h=`<p>Im Entwurf nur Erklärung: ${wahl==="mess"?"erfasst x und liefert die Rückführgröße r.":wahl==="steller"?"bildet aus m die Stellgröße y.":"greift in den Massen- oder Energiestrom ein."}</p>`;
+  if(dar==="steuer"&&s.typ==="I")h+="<p><b>Ohne Rückführung läuft eine I-Strecke davon.</b></p>";
+  $("bname").textContent=namen[wahl];$("einst").innerHTML=h;
+  const sel=$("einst").querySelector("select");if(sel)sel.value=s.typ;
+}
+
+function alles(){zeichnePlan();einstellungen();zeichneBild()}
+$("art").innerHTML=Object.entries(ARTEN).map(([k,a])=>`<option value="${k}">${a.name}</option>`).join("");
+$("art").onchange=e=>{art=e.target.value;s={...ARTEN[art]};alles()};
+const waehle=(el,fn)=>el.onclick=e=>{const b=e.target.closest("button");if(!b)return;[...el.children].forEach(c=>c.setAttribute("aria-pressed",c===b));fn(b.dataset.v)};
+waehle($("dar"),v=>{dar=v;wahl="regler";alles()});
+waehle($("look"),v=>{document.body.className=v});
+const h=location.hash.slice(1);if(h){const b=$("look").querySelector(`[data-v="${h}"]`);if(b)b.click()}
+$("plan").onclick=e=>{const g=e.target.closest("[data-id]");if(g){wahl=g.dataset.id;zeichnePlan();einstellungen()}};
+$("einst").oninput=e=>{const k=e.target.dataset.k;if(!k)return;s[k]=k==="typ"?e.target.value:+e.target.value;const aus=e.target.parentElement.querySelector("output");if(aus)aus.textContent=zahlde(s[k]);if((k==="tn"&&s.tn<=0)||(k==="ks"&&!s.ks))s[k]=ARTEN[art][k];zeichneBild();if(k==="typ")einstellungen()};
+alles();
+window.onresize=zeichneBild;$("look").addEventListener("click",zeichneBild);
+</script>
+</html>
