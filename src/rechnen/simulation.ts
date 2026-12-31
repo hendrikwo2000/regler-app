@@ -16,6 +16,13 @@ export interface Simulationsvorgabe {
   regler: Regler | null
   /** Dauer in Sekunden, ohne Angabe automatisch */
   dauer?: number
+  /** Stoergroesse z: Sprung am Eingang der Strecke, hinter Regler bzw. Stellglied */
+  stoerung?: Stoerung
+}
+
+export interface Stoerung {
+  hoehe: number
+  zeit: number
 }
 
 export interface Simulation {
@@ -219,7 +226,8 @@ export function simuliere(v: Simulationsvorgabe): Simulation {
       t.push(zeit); ein.push(w); aus.push(x)
       stell?.push(u)
     }
-    x = kette(bloecke, zustaende, u, dt)
+    const zUeber = v.stoerung && zeit + 1e-9 >= v.stoerung.zeit ? v.stoerung.hoehe : 0
+    x = kette(bloecke, zustaende, u + zUeber, dt)
     if (!Number.isFinite(x) || Math.abs(x) > 1e6) { abgebrochen = true; break }
   }
 
@@ -231,7 +239,9 @@ export function simuliere(v: Simulationsvorgabe): Simulation {
     let ruhig = 0
     for (let i = 0; i < extra && ruhig < 200; i++) {
       const u = geschlossen ? reglerAusgang(regler, rz, w - x, dt) : w
-      const neu = kette(bloecke, zustaende, u, dt)
+      // die Stoerung bleibt bestehen, sobald sie im Bild war
+      const zUeber = v.stoerung && v.stoerung.zeit <= dauer ? v.stoerung.hoehe : 0
+      const neu = kette(bloecke, zustaende, u + zUeber, dt)
       ruhig = Math.abs(neu - x) < 1e-9 * Math.max(1, Math.abs(neu)) ? ruhig + 1 : 0
       x = neu
       if (!Number.isFinite(x) || Math.abs(x) > 1e6) break

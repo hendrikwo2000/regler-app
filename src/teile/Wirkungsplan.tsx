@@ -30,6 +30,7 @@ interface Props {
   raetsel?: string
   darstellung: Darstellung
   setDarstellung: (d: Darstellung) => void
+  stoerhoehe: number
 }
 
 const z1 = (v: number | undefined, s = 1) => zahl(v ?? NaN, s)
@@ -133,7 +134,7 @@ export default function Wirkungsplan(p: Props) {
         <Regelkreisplan
           darstellung={p.darstellung} auswahl={p.auswahl} setAuswahl={p.setAuswahl}
           streckeGewaehlt={p.bloecke.some((b) => b.id === p.auswahl)} streckeWaehlen={() => p.setAuswahl(p.bloecke[0].id)}
-          sollwert={sollwerttext(p.generator)} regler={p.darstellung === 'norm' ? reglername(p.regler).replace('-Regler', '') : reglername(p.regler)}
+          sollwert={sollwerttext(p.generator)} stoerung={p.stoerhoehe === 0 ? 'aus' : `${zahl(p.stoerhoehe, 2)} V`} regler={p.darstellung === 'norm' ? reglername(p.regler).replace('-Regler', '') : reglername(p.regler)}
           strecke={p.bloecke.length > 1 ? `${p.bloecke.length} Blöcke` : BLOCKARTEN[p.bloecke[0].art].name}
         />
       ) : (

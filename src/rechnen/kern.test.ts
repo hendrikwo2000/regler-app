@@ -1,3 +1,4 @@
+import { auswertenStoerung } from './auswertung'
 import { steuerGenerator } from './modell'
 import { describe, expect, it } from 'vitest'
 import type { Block, Generator, Regler } from './modell'
@@ -194,5 +195,33 @@ describe('Steuerung ohne Rueckfuehrung', () => {
   it('laesst I-Glieder aus KS heraus', () => {
     const bloecke = [{ id: 'a', art: 'PT1' as const, k: 2, t: 1 }, { id: 'b', art: 'I' as const, ti: 5 }]
     expect(steuerGenerator(bloecke, { amp: 1, offset: 0, td: 0 }).amp).toBeCloseTo(0.5)
+  })
+})
+
+describe('Stoergroesse z', () => {
+  const bloecke = [{ id: 'a', art: 'PT1' as const, k: 2, t: 1 }]
+  const generator = { amp: 1, offset: 0, td: 0 }
+  const stoerung = { hoehe: 0.5, zeit: 15 }
+  const regler = { kp: 2, tn: 1, tv: 0, tvz: 0.1, pAn: true, iAn: true, dAn: false }
+  const lauf = (r: typeof regler | null, mitZ: boolean) => simuliere({ generator, bloecke, regler: r, dauer: 30, stoerung: mitZ ? stoerung : undefined })
+
+  it('bleibt in der Steuerung als KS * z stehen', () => {
+    const s = auswertenStoerung(lauf(null, true), lauf(null, false), 15)
+    expect(s.bleibend).toBeCloseTo(1, 3)
+  })
+  it('wird vom PI-Regler ausgeregelt', () => {
+    const s = auswertenStoerung(lauf(regler, true), lauf(regler, false), 15)
+    expect(s.bleibend).toBeCloseTo(0, 3)
+    expect(s.abweichung).toBeGreaterThan(0)
+    expect(s.ausregelzeit).not.toBeNull()
+  })
+  it('hinterlaesst beim P-Regler z * KS / (1 + KPR * KS)', () => {
+    const p = { ...regler, iAn: false }
+    expect(auswertenStoerung(lauf(p, true), lauf(p, false), 15).bleibend).toBeCloseTo(0.2, 3)
+  })
+  it('aendert vor dem Stoersprung nichts', () => {
+    const mit = lauf(regler, true), ohne = lauf(regler, false)
+    const i = mit.t.findIndex((t) => t >= 14.9)
+    expect(mit.aus[i]).toBe(ohne.aus[i])
   })
 })

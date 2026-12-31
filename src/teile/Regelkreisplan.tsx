@@ -16,6 +16,7 @@ interface Props {
   sollwert: string
   regler: string
   strecke: string
+  stoerung: string
 }
 
 const Y = 130
@@ -66,6 +67,15 @@ export default function Regelkreisplan(p: Props) {
       {text(4 + x / 2, Y + 20, p.sollwert, 'klein')}
     </>, 'eingang')
 
+  /** Stoergroesse: Pfeil und Wert sind zusammen anklickbar */
+  const stoer = (x: number, oben: number) => klickbar(p.auswahl === 'stoer', () => p.setAuswahl('stoer'), `Störgröße z ${p.stoerung}`,
+    <>
+      <rect x={x - 10} y={oben - 16} width={140} height={44} />
+      {linie(`M${x} ${oben}V${Y - 28}`)}
+      {text(x + 12, oben, 'z', 'k', 'start')}
+      {text(x + 12, oben + 20, p.stoerung, 'klein', 'start')}
+    </>, 'eingang')
+
   return (
     <div className="kreisplan">
       <svg viewBox={`0 0 990 ${hoehe}`} role="group" aria-label="Wirkungsplan des Regelkreises">
@@ -79,7 +89,7 @@ export default function Regelkreisplan(p: Props) {
             {linie(`M134 ${Y}H169`)}{summe(180)}{linie(`M191 ${Y}H319`)}{linie(`M490 ${Y}H609`)}{linie(`M790 ${Y}H980`)}
             {block('regler', 320, 170, 'Regler', p.regler)}
             {block('strecke', 610, 180, 'Regelstrecke', p.strecke)}
-            {linie(`M700 40V${Y - 28}`)}{text(712, 52, 'z (Störgröße)', '', 'start')}
+            {stoer(700, 40)}
             {punkt(870)}{linie(`M870 ${Y}V215H180V${Y + 12}`)}
             {text(255, Y - 24, 'Regeldifferenz')}{text(255, Y + 22, 'e', 'k')}
             {text(550, Y - 24, 'Stellgröße')}{text(550, Y + 22, 'y', 'k')}
@@ -98,10 +108,10 @@ export default function Regelkreisplan(p: Props) {
             {block('steller', 425, 100, 'Steller', '')}{linie(`M525 ${Y}H574`)}
             {block('stell', 575, 110, 'Stellglied', '')}{linie(`M685 ${Y}H714`)}
             {block('strecke', 715, 150, 'Regelstrecke', p.strecke)}{linie(`M865 ${Y}H982`)}
-            {linie(`M790 22V${Y - 28}`)}{punkt(905)}{linie(`M905 ${Y}V236H566`)}
+            {stoer(790, 24)}{punkt(905)}{linie(`M905 ${Y}V236H566`)}
             {block('mess', 445, 120, 'Messglied', '', 209)}{linie(`M445 236H189V${Y + 12}`)}
             {text(20, Y - 8, 'c', 'k')}{text(150, Y - 8, 'w', 'k')}{text(212, Y - 8, 'e', 'k')}{text(392, Y - 8, 'm', 'k')}
-            {text(550, Y - 8, 'y', 'k')}{text(940, Y - 8, 'x', 'k')}{text(205, 228, 'r', 'k')}{text(802, 34, 'z', 'k', 'start')}
+            {text(550, Y - 8, 'y', 'k')}{text(940, Y - 8, 'x', 'k')}{text(205, 228, 'r', 'k')}
           </>
         )}
 
@@ -115,8 +125,8 @@ export default function Regelkreisplan(p: Props) {
             {block('steller', 400, 110, 'Steller', '')}{linie(`M510 ${Y}H589`)}
             {block('stell', 590, 115, 'Stellglied', '')}{linie(`M705 ${Y}H744`)}
             {block('strecke', 745, 150, 'Steuerstrecke', p.strecke)}{linie(`M895 ${Y}H982`)}
-            {linie(`M820 20V${Y - 28}`)}
-            {text(370, Y - 8, 'm', 'k')}{text(550, Y - 8, 'y', 'k')}{text(940, Y - 8, 'x', 'k')}{text(832, 34, 'z', 'k', 'start')}
+            {stoer(820, 24)}
+            {text(370, Y - 8, 'm', 'k')}{text(550, Y - 8, 'y', 'k')}{text(940, Y - 8, 'x', 'k')}
           </>
         )}
       </svg>

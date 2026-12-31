@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Block, Blockart, Generator, Regler } from '../rechnen/modell'
 import { BLOCKARTEN, FELDER, SYMBOL, neuerBlock } from '../rechnen/modell'
-import type { Auswertung, Kreisauswertung } from '../rechnen/auswertung'
+import type { Auswertung, Kreisauswertung, Stoerauswertung } from '../rechnen/auswertung'
 import type { Approximation, Verfahren } from '../rechnen/approximation'
 import type { Regel, Streckendaten } from '../rechnen/einstellregel'
 import { REGELN, alsRegler, auslegen, reglertyp, schwingversuch } from '../rechnen/einstellregel'
@@ -55,6 +55,9 @@ interface BlockProps {
   setDauer: (d: number | null) => void
   /** Regelkreis: die Bloecke der Strecke werden hier gewaehlt und angehaengt */
   imKreis?: boolean
+  stoerung?: { hoehe: number; zeit: number }
+  setZHoehe?: (v: number) => void
+  setZZeit?: (v: number) => void
 }
 
 const ERKLAERT: Record<string, [string, string]> = {
@@ -65,6 +68,18 @@ const ERKLAERT: Record<string, [string, string]> = {
 }
 
 export function BlockGruppe(p: BlockProps) {
+  if (p.auswahl === 'stoer' && p.stoerung) {
+    return (
+      <>
+        <Titel rechts={p.stoerung.hoehe !== 0 && <button className="knopf leise" type="button" onClick={() => p.setZHoehe?.(0)}>Aus</button>}>Störgröße z</Titel>
+        <div className="gruppe">
+          <Feld info={{ label: 'Höhe z', kurz: 'z', min: -10, max: 10, schritt: 0.05, einheit: 'V' }} wert={p.stoerung.hoehe} aendern={(v) => p.setZHoehe?.(v)} />
+          <Feld info={{ label: 'Zeitpunkt', kurz: 't', min: 0, max: 2000, schritt: 1, einheit: 's' }} wert={p.stoerung.zeit} aendern={(v) => p.setZZeit?.(v)} ohneSchieber />
+        </div>
+        <p className="fuss">Springt am Eingang der Strecke. 0 V = keine Störung.</p>
+      </>
+    )
+  }
   const erklaert = ERKLAERT[p.auswahl]
   if (erklaert) {
     return (
@@ -240,6 +255,20 @@ export function KreisKennwerte({ k }: { k: Kreisauswertung }) {
         <Zeile l="Bleibende Regeldifferenz" klein="w − x am Ende" w={k.instabil ? '–' : zahl(k.bleibend, 3)} einheit={k.instabil ? undefined : 'V'} />
       </div>
       <p className="fuss">{k.urteil}</p>
+    </>
+  )
+}
+
+export function StoerKennwerte({ s, steuerung = false }: { s: Stoerauswertung; steuerung?: boolean }) {
+  return (
+    <>
+      <Titel>Kennwerte · Störung</Titel>
+      <div className="gruppe">
+        <Zeile l="Größte Abweichung" klein="durch z allein" w={zahl(s.abweichung, 3)} einheit="V" />
+        {!steuerung && <Zeile l="Ausregelzeit" klein="ab z, Band ±5 % vom Sollwertsprung" w={s.ausregelzeit === null ? '–' : zahl(s.ausregelzeit, 1)} einheit={s.ausregelzeit === null ? undefined : 's'} />}
+        <Zeile l="Bleibende Abweichung" klein="durch z" w={zahl(s.bleibend, 3)} einheit="V" />
+      </div>
+      <p className="fuss">{steuerung ? 'Die Steuerung merkt von der Störung nichts und gleicht sie nicht aus.' : s.ausregelzeit === null ? 'Bis zum Ende nicht ins Band zurück. Mit I-Anteil verschwindet die Abweichung.' : 'Der Regler fängt die Störung ab.'}</p>
     </>
   )
 }

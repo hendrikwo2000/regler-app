@@ -374,3 +374,30 @@ export function auswertenKreis(sim: Simulation): Kreisauswertung {
     ],
   }
 }
+
+export interface Stoerauswertung {
+  /** groesste Abweichung durch z, mit Vorzeichen */
+  abweichung: number
+  /** Zeit ab dem Stoersprung bis ins Band; null = bis zum Bildende nicht ausgeregelt */
+  ausregelzeit: number | null
+  /** Abweichung, die auf Dauer bleibt */
+  bleibend: number
+}
+
+/**
+ * Wirkung der Stoerung allein: Lauf mit z minus Lauf ohne z (die Strecke ist linear).
+ * Band wie beim Fuehrungssprung: ±5 % der Sollwertaenderung.
+ */
+export function auswertenStoerung(mit: Simulation, ohne: Simulation, zeit: number): Stoerauswertung {
+  const band = 0.05 * Math.abs(mit.generator.amp || 1)
+  let abweichung = 0, letzte = zeit, draussen = false
+  const n = Math.min(mit.aus.length, ohne.aus.length)
+  for (let i = 0; i < n; i++) {
+    if (mit.t[i] < zeit) continue
+    const d = mit.aus[i] - ohne.aus[i]
+    if (Math.abs(d) > Math.abs(abweichung)) abweichung = d
+    draussen = Math.abs(d) > band
+    if (draussen) letzte = mit.t[i]
+  }
+  return { abweichung, ausregelzeit: draussen || mit.abgebrochen ? null : letzte - zeit, bleibend: mit.endwert - ohne.endwert }
+}
