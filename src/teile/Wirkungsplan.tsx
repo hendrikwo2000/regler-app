@@ -5,6 +5,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Regelkreisplan from './Regelkreisplan'
 import type { Darstellung } from './Regelkreisplan'
+import { PRAXIS } from '../rechnen/groessen'
+import type { GroessenId } from '../rechnen/groessen'
+import { useGroesse } from './groesse'
 import type { Block, Blockart, Generator, Regler } from '../rechnen/modell'
 import { BLOCKARTEN, SYMBOL, VORLAGEN, neuerBlock } from '../rechnen/modell'
 import Symbol, { ICON } from './Symbol'
@@ -31,6 +34,8 @@ interface Props {
   darstellung: Darstellung
   setDarstellung: (d: Darstellung) => void
   stoerhoehe: number
+  groesse: GroessenId
+  setGroesse: (g: GroessenId) => void
 }
 
 const z1 = (v: number | undefined, s = 1) => zahl(v ?? NaN, s)
@@ -63,8 +68,8 @@ export function generatortext(g: Generator): string {
 }
 
 /** Sollwert im Regelkreis: nur der Wert, die Zeiten stehen im Fenster */
-function sollwerttext(g: Generator): string {
-  return g.offset !== 0 ? `${zahl(g.offset, 2)} → ${zahl(g.offset + g.amp, 2)} V` : `${zahl(g.amp, 2)} V`
+function sollwerttext(g: Generator, einheit: string): string {
+  return g.offset !== 0 ? `${zahl(g.offset, 2)} → ${zahl(g.offset + g.amp, 2)} ${einheit}` : `${zahl(g.amp, 2)} ${einheit}`
 }
 
 const PALETTE: Blockart[] = ['P', 'PT1', 'PT2', 'PTn', 'PT2s', 'PTeTb', 'I', 'Tt']
@@ -75,6 +80,7 @@ export default function Wirkungsplan(p: Props) {
   const plan = useRef<HTMLDivElement>(null)
   const [palettePos, setPalettePos] = useState({ left: 0, top: 0 })
   const kreis = p.modus === 'kreis'
+  const { praxis, einheit } = useGroesse()
   const aufgabe = p.modus === 'aufgabe'
 
   // Palette schliessen bei Klick daneben oder Escape
@@ -122,7 +128,15 @@ export default function Wirkungsplan(p: Props) {
             ))}
           </div>
         )}
-        {!p.ohneVorlage && (
+        {kreis && (
+          <label className="vorlage groesse"><span>Geregelt wird</span>
+            <select className="auswahl" value={p.groesse} onChange={(e) => p.setGroesse(e.target.value as GroessenId)}>
+              <option value="allg">Allgemein (V)</option>
+              {Object.entries(PRAXIS).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
+            </select>
+          </label>
+        )}
+        {!p.ohneVorlage && !praxis && (
           <label className="vorlage"><span>Vorlage</span>
             <select className="auswahl" value={p.vorlage} onChange={(e) => p.setVorlage(e.target.value)}>
               {Object.entries(VORLAGEN).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
@@ -134,8 +148,9 @@ export default function Wirkungsplan(p: Props) {
         <Regelkreisplan
           darstellung={p.darstellung} auswahl={p.auswahl} setAuswahl={p.setAuswahl}
           streckeGewaehlt={p.bloecke.some((b) => b.id === p.auswahl)} streckeWaehlen={() => p.setAuswahl(p.bloecke[0].id)}
-          sollwert={sollwerttext(p.generator)} stoerung={p.stoerhoehe === 0 ? 'aus' : `${zahl(p.stoerhoehe, 2)} V`} regler={p.darstellung === 'norm' ? reglername(p.regler).replace('-Regler', '') : reglername(p.regler)}
-          strecke={p.bloecke.length > 1 ? `${p.bloecke.length} Blöcke` : BLOCKARTEN[p.bloecke[0].art].name}
+          sollwert={sollwerttext(p.generator, einheit.x)} stoerung={p.stoerhoehe === 0 ? 'aus' : `${zahl(p.stoerhoehe, 2)} ${einheit.y}`}
+          praxis={praxis} regler={p.darstellung === 'norm' ? reglername(p.regler).replace('-Regler', '') : reglername(p.regler)}
+          strecke={praxis ? praxis.anlage : p.bloecke.length > 1 ? `${p.bloecke.length} Blöcke` : BLOCKARTEN[p.bloecke[0].art].name}
         />
       ) : (
       <div className="plan" ref={plan}>

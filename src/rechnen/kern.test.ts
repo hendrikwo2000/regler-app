@@ -1,3 +1,4 @@
+import { PRAXIS } from './groessen'
 import { auswertenStoerung } from './auswertung'
 import { steuerGenerator } from './modell'
 import { describe, expect, it } from 'vitest'
@@ -224,4 +225,19 @@ describe('Stoergroesse z', () => {
     const i = mit.t.findIndex((t) => t >= 14.9)
     expect(mit.aus[i]).toBe(ohne.aus[i])
   })
+})
+
+describe('Praxisbeispiele', () => {
+  for (const [id, p] of Object.entries(PRAXIS)) {
+    it(`${id}: Kreis ist stabil, erreicht den Sollwert und uebersteuert das Stellglied nicht`, () => {
+      const bloecke = p.bloecke.map((b, i) => ({ ...b, id: 'p' + i }))
+      const sim = simuliere({ generator: { amp: p.sollwert, offset: 0, td: 0 }, bloecke, regler: p.regler, dauer: p.dauer })
+      const k = auswertenKreis(sim)
+      expect(k.instabil).toBe(false)
+      expect(sim.endwert).toBeCloseTo(p.sollwert, 1)
+      expect(k.ueberschwingen).toBeLessThan(25)
+      expect(k.ausregelzeit).toBeLessThan(0.8 * p.dauer)
+      expect(Math.max(...sim.stell!)).toBeLessThanOrEqual(200)
+    })
+  }
 })

@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Block, Generator, Regler } from './rechnen/modell'
-import { START_REGLER, VORLAGEN, automatischeDauer, bloeckeAus, glatt, steuerGenerator } from './rechnen/modell'
+import { START_REGLER, VORLAGEN, automatischeDauer, bloeckeAus, glatt, neueId, steuerGenerator } from './rechnen/modell'
 import type { Darstellung } from './teile/Regelkreisplan'
+import { PRAXIS, VOLT } from './rechnen/groessen'
+import type { GroessenId } from './rechnen/groessen'
+import { Groesse } from './teile/groesse'
 import { simuliere } from './rechnen/simulation'
 import type { Simulation } from './rechnen/simulation'
 import { auswerten, auswertenKreis, auswertenStoerung, ausGerade } from './rechnen/auswertung'
@@ -71,6 +74,9 @@ export default function App() {
   const [reglerVorbelegt, setReglerVorbelegt] = useState(() => startModus() === 'kreis')
   const [auswahl, setAuswahl] = useState<string>(() => (startModus() === 'kreis' ? 'regler' : 'gen'))
   const [darstellung, setDarstellungRoh] = useState<Darstellung>('einfach')
+  // Praxisbeispiel im Regelkreis: eigener Stand, damit "Allgemein" (V), Strecke und Aufgabe unberuehrt bleiben
+  const [groesse, setGroesseRoh] = useState<GroessenId>('allg')
+  const [praxisStand, setPraxisStand] = useState<{ bloecke: Block[]; generator: Generator; regler: Regler } | null>(null)
   // Stoergroesse z, 0 = aus; ohne eigenen Zeitpunkt nach dem Einschwingen
   const [zHoehe, setZHoehe] = useState(0)
   const [zZeit, setZZeit] = useState<number | null>(null)
@@ -126,28 +132,53 @@ export default function App() {
     setZoom(null)
   }
 
+  const setGroesse = (g: GroessenId) => {
+    setGroesseRoh(g)
+    if (g === 'allg') setPraxisStand(null)
+    else {
+      const p = PRAXIS[g]
+      setPraxisStand({ bloecke: p.bloecke.map((b) => ({ ...b, id: neueId() })), generator: { amp: p.sollwert, offset: 0, td: 0 }, regler: p.regler })
+    }
+    setZHoehe(0)
+    setZZeit(null)
+    setDauerManuell(null)
+    setZoom(null)
+    setGemerkt((l) => l.filter((x) => !x.sim.geschlossen))
+    setAuswahl(darstellung === 'steuer' ? 'steuerglied' : 'regler')
+  }
+  const praxis = modus === 'kreis' && groesse !== 'allg' ? PRAXIS[groesse] : null
+  const ps = praxis ? praxisStand : null
+  // Was im Regelkreis gerade gilt: das Praxisbeispiel oder die eigene Strecke
+  const kBloecke = ps?.bloecke ?? bloecke
+  const kGenerator = ps?.generator ?? generator
+  const kRegler = ps?.regler ?? regler
+  const setKBloecke = (b: Block[]) => (ps ? setPraxisStand({ ...ps, bloecke: b }) : setBloecke(b))
+  const setKGenerator = (g: Generator) => (ps ? setPraxisStand({ ...ps, generator: g }) : setGenerator(g))
+  const setKRegler = (r: Regler) => (ps ? setPraxisStand({ ...ps, regler: r }) : setRegler(r))
+  const einheit = praxis?.einheit ?? VOLT
+
   // ---------- Rechnen ----------
   // Steuerung: Ansicht Regelkreis, gerechnet wird aber die offene Strecke
   const steuern = modus === 'kreis' && darstellung === 'steuer'
   const kreis = modus === 'kreis' && !steuern
   const aufgabeAktiv = modus === 'aufgabe' && stand
-  const aktBloecke = aufgabeAktiv ? stand.aufgabe.bloecke : bloecke
-  const aktGenerator = aufgabeAktiv ? stand.aufgabe.generator : generator
+  const aktBloecke = aufgabeAktiv ? stand.aufgabe.bloecke : kBloecke
+  const aktGenerator = aufgabeAktiv ? stand.aufgabe.generator : kGenerator
   const simGenerator = useMemo(() => (steuern ? steuerGenerator(aktBloecke, aktGenerator) : aktGenerator), [steuern, aktBloecke, aktGenerator])
-  const basisDauer = automatischeDauer(aktBloecke, aktGenerator, kreis)
+  const basisDauer = praxis ? praxis.dauer : automatischeDauer(aktBloecke, aktGenerator, kreis)
   const stoerZeit = zZeit ?? basisDauer
   const gestoert = modus === 'kreis' && zHoehe !== 0
-  const dauer = !aufgabeAktiv && dauerManuell ? dauerManuell : gestoert ? glatt(stoerZeit + basisDauer) : basisDauer
+  const dauer = !aufgabeAktiv && dauerManuell ? dauerManuell : gestoert ? (praxis ? stoerZeit + basisDauer : glatt(stoerZeit + basisDauer)) : basisDauer
   const stoerung = useMemo(() => (gestoert ? { hoehe: zHoehe, zeit: stoerZeit } : undefined), [gestoert, zHoehe, stoerZeit])
 
   const sim = useMemo(
-    () => simuliere({ generator: simGenerator, bloecke: aktBloecke, regler: kreis ? regler : null, dauer, stoerung }),
-    [simGenerator, aktBloecke, kreis, regler, dauer, stoerung],
+    () => simuliere({ generator: simGenerator, bloecke: aktBloecke, regler: kreis ? kRegler : null, dauer, stoerung }),
+    [simGenerator, aktBloecke, kreis, kRegler, dauer, stoerung],
   )
   // Lauf ohne z: Fuehrungskennwerte bleiben von der Stoerung unberuehrt
   const simOhne = useMemo(
-    () => (stoerung ? simuliere({ generator: simGenerator, bloecke: aktBloecke, regler: kreis ? regler : null, dauer }) : sim),
-    [stoerung, sim, simGenerator, aktBloecke, kreis, regler, dauer],
+    () => (stoerung ? simuliere({ generator: simGenerator, bloecke: aktBloecke, regler: kreis ? kRegler : null, dauer }) : sim),
+    [stoerung, sim, simGenerator, aktBloecke, kreis, kRegler, dauer],
   )
   const staw = useMemo(() => (stoerung && stoerung.zeit < dauer ? auswertenStoerung(sim, simOhne, stoerung.zeit) : null), [stoerung, sim, simOhne, dauer])
   const aw = useMemo(() => auswerten(kreis ? simuliere({ generator: aktGenerator, bloecke: aktBloecke, regler: null }) : sim, aktBloecke), [kreis, sim, aktGenerator, aktBloecke])
@@ -155,10 +186,10 @@ export default function App() {
   const approxNoetig = modus !== 'kreis' && aw.methode === 'PTn' && (modus === 'strecke' || stand?.aufgabe.art === 'approximieren')
   const approx = useMemo(() => (approxNoetig ? approximiere(sim, aktBloecke) : null), [approxNoetig, sim, aktBloecke])
   const daten = useMemo(() => {
-    if (kreis) return streckendaten(bloecke, generator)
+    if (kreis) return streckendaten(kBloecke, kGenerator)
     if (aufgabeAktiv && stand.aufgabe.art === 'auslegen') return streckendaten(stand.aufgabe.bloecke, stand.aufgabe.generator)
     return null
-  }, [kreis, bloecke, generator, aufgabeAktiv, stand?.aufgabe]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [kreis, kBloecke, kGenerator, aufgabeAktiv, stand?.aufgabe]) // eslint-disable-line react-hooks/exhaustive-deps
   const einstellung = useMemo(() => {
     if (!aufgabeAktiv || stand.aufgabe.art !== 'auslegen' || !daten || !stand.aufgabe.regel) return null
     const r = stand.aufgabe.regel
@@ -185,20 +216,20 @@ export default function App() {
 
   const [cursor, setCursor] = useState<Cursor>(() => startCursor(dauer, aktGenerator.td))
   const aufgabeId = aufgabeAktiv ? stand.aufgabe : null
-  useEffect(() => { setCursor(startCursor(dauer, aktGenerator.td)) }, [modus, vorlage, aufgabeId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setCursor(startCursor(dauer, aktGenerator.td)) }, [modus, vorlage, aufgabeId, groesse]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setCursor((c) => (c.t1 > dauer || c.t2 > dauer ? startCursor(dauer, aktGenerator.td) : c)) }, [dauer, aktGenerator.td])
 
   // ---------- Diagramm ----------
   let konstruktion: Konstruktion[] = (kreis ? kaw?.konstruktion : aw.konstruktion) ?? []
   if (modus === 'aufgabe' && (!zeigeLoesung || stand?.aufgabe.art === 'auslegen')) konstruktion = []
   if (steuern || (modus !== 'aufgabe' && !konstruktionAn)) konstruktion = []
-  if (stoerung && staw) konstruktion = [...konstruktion, { art: 'hilfslinie', t1: stoerung.zeit, x1: 0, t2: stoerung.zeit, x2: simOhne.generator.offset + (steuern ? generator.amp : simOhne.generator.amp) }]
+  if (stoerung && staw) konstruktion = [...konstruktion, { art: 'hilfslinie', t1: stoerung.zeit, x1: 0, t2: stoerung.zeit, x2: simOhne.generator.offset + (steuern ? kGenerator.amp : simOhne.generator.amp) }]
   const alte = modus === 'aufgabe' || steuern ? [] : gemerkt.filter((g) => g.an && g.sim.geschlossen === kreis).map((g) => g.sim)
 
   const merken = () => {
     const text = kreis
-      ? [regler.pAn ? `KPR ${zahl(regler.kp, 2)}` : '', regler.iAn ? `TN ${zahl(regler.tn, 1)} s` : '', regler.dAn ? `TV ${zahl(regler.tv, 1)} s` : '', stoerung ? `z ${zahl(zHoehe, 2)} V` : ''].filter(Boolean).join(' · ')
-      : bloecke.map(kurztext).join(' → ')
+      ? [kRegler.pAn ? `KPR ${zahl(kRegler.kp, 2)}` : '', kRegler.iAn ? `TN ${zahl(kRegler.tn, 1)} s` : '', kRegler.dAn ? `TV ${zahl(kRegler.tv, 1)} s` : '', stoerung ? `z ${zahl(zHoehe, 2)} ${einheit.y}` : ''].filter(Boolean).join(' · ')
+      : kBloecke.map(kurztext).join(' → ')
     setGemerkt((g) => [{ id: Date.now(), sim, name: `Lauf ${g.length + 1}`, text, an: true }, ...g].slice(0, 4))
   }
 
@@ -211,17 +242,21 @@ export default function App() {
     setReglerVorbelegt(true)
     setDauerManuell(null)
     setZHoehe(0)
+    setGroesseRoh('allg')
+    setPraxisStand(null)
     setAuswahl('regler')
     setModus('kreis')
     history.replaceState(null, '', '#kreis')
   }
 
   const legende = kreis ? ['Sollwert w(t)', 'Regelgröße x(t)'] : ['Stellgröße y(t)', 'Regelgröße x(t)']
+  const achse = !praxis ? (kreis ? 'w(t), x(t) in V' : 'y(t), x(t) in V')
+    : kreis ? `w(t), x(t) in ${einheit.x} · y(t) in ${einheit.y}` : `x(t) in ${einheit.x} · y(t) in ${einheit.y}`
   const schalteGemerkt = (id: number) => setGemerkt((g) => g.map((x) => (x.id === id ? { ...x, an: !x.an } : x)))
   const entferneGemerkt = (id: number) => setGemerkt((g) => g.filter((x) => x.id !== id))
 
   return (
-    <>
+    <Groesse.Provider value={praxis ? groesse : 'allg'}>
       <header className="leiste">
         <h1>Regelstrecke</h1>
         <div className="mitte">
@@ -249,8 +284,8 @@ export default function App() {
         <main className="inhalt">
           <Wirkungsplan
             modus={modus} vorlage={vorlage} setVorlage={setVorlage} ohneVorlage={modus === 'aufgabe'}
-            bloecke={bloecke} setBloecke={(b) => { setBloecke(b); setApproxWahl(null) }}
-            generator={aktGenerator} regler={regler}
+            bloecke={modus === 'kreis' ? kBloecke : bloecke} setBloecke={(b) => { if (modus === 'kreis') setKBloecke(b); else setBloecke(b); setApproxWahl(null) }}
+            generator={aktGenerator} regler={kRegler} groesse={groesse} setGroesse={setGroesse}
             auswahl={auswahl} setAuswahl={setAuswahl}
             darstellung={darstellung} setDarstellung={setDarstellung} stoerhoehe={zHoehe}
             raetsel={stand?.aufgabe.art === 'auslegen' ? 'Strecke (Werte gegeben)' : 'Strecke'}
@@ -262,7 +297,7 @@ export default function App() {
                 <span><i style={{ background: 'var(--kurve-ein)' }} />{legende[0]}</span>
                 <span><i style={{ background: 'var(--blau)' }} />{legende[1]}</span>
                 {ersatz && <span><i style={{ background: 'var(--label)' }} />Ersatzstrecke</span>}
-                {stoerung && <span>z = {zahl(stoerung.hoehe, 2)} V ab {zahl(stoerung.zeit, 1)} s</span>}
+                {stoerung && <span>z = {zahl(stoerung.hoehe, 2)} {einheit.y} ab {zahl(stoerung.zeit, 1)} s</span>}
               </div>
               <div className="rechts">
                 {kreis && <label className="haken-zeile"><input type="checkbox" checked={stellAn} onChange={(e) => setStellAn(e.target.checked)} /> Stellgröße y(t)</label>}
@@ -285,7 +320,7 @@ export default function App() {
                 { art: 'hilfslinie', t1: 0, x1: aw.xEnde, t2: sim.dauer, x2: aw.xEnde },
               ]}
               zoom={zoom} setZoom={setZoom} papier={klausur}
-              yName={kreis ? 'w(t), x(t) in V' : 'y(t), x(t) in V'}
+              yName={achse}
               beschreibung={kreis ? 'Führungssprungantwort des Regelkreises' : steuern ? 'Sprungantwort der Steuerung' : 'Sprungantwort der Strecke'}
             />
             <div className="dia-fuss">
@@ -312,12 +347,12 @@ export default function App() {
           {kreis && kaw && daten && (
             <>
               <BlockGruppe
-                auswahl={auswahl} setAuswahl={setAuswahl} bloecke={bloecke} setBloecke={setBloecke}
-                generator={generator} setGenerator={setGenerator} regler={regler} setRegler={setRegler}
+                auswahl={auswahl} setAuswahl={setAuswahl} bloecke={kBloecke} setBloecke={setKBloecke}
+                generator={kGenerator} setGenerator={setKGenerator} regler={kRegler} setRegler={setKRegler}
                 dauer={dauer} dauerManuell={dauerManuell !== null} setDauer={setDauerManuell} imKreis
                 stoerung={{ hoehe: zHoehe, zeit: stoerZeit }} setZHoehe={setZHoehe} setZZeit={setZZeit}
               />
-              <EinstellregelGruppe regler={regler} setRegler={setRegler} daten={daten} bloecke={bloecke} />
+              <EinstellregelGruppe regler={kRegler} setRegler={setKRegler} daten={daten} bloecke={kBloecke} />
               <KreisKennwerte k={kaw} />
               {staw && !kaw.instabil && <StoerKennwerte s={staw} />}
               <MessungGruppe sim={sim} cursor={cursor} />
@@ -327,12 +362,12 @@ export default function App() {
           {steuern && (
             <>
               <BlockGruppe
-                auswahl={auswahl} setAuswahl={setAuswahl} bloecke={bloecke} setBloecke={setBloecke}
-                generator={generator} setGenerator={setGenerator} regler={regler} setRegler={setRegler}
+                auswahl={auswahl} setAuswahl={setAuswahl} bloecke={kBloecke} setBloecke={setKBloecke}
+                generator={kGenerator} setGenerator={setKGenerator} regler={kRegler} setRegler={setKRegler}
                 dauer={dauer} dauerManuell={dauerManuell !== null} setDauer={setDauerManuell} imKreis
                 stoerung={{ hoehe: zHoehe, zeit: stoerZeit }} setZHoehe={setZHoehe} setZZeit={setZZeit}
               />
-              <p className="fuss">{bloecke.some((b) => b.art === 'I') ? 'Eine I-Strecke lässt sich ohne Rückführung nicht steuern: x läuft davon.' : 'Ohne Rückführung: Die Stellgröße ist fest, x wird nicht mit w verglichen.'}</p>
+              <p className="fuss">{kBloecke.some((b) => b.art === 'I') ? 'Eine I-Strecke lässt sich ohne Rückführung nicht steuern: x läuft davon.' : 'Ohne Rückführung: Die Stellgröße ist fest, x wird nicht mit w verglichen.'}</p>
               {staw && <StoerKennwerte s={staw} steuerung />}
               <MessungGruppe sim={sim} cursor={cursor} />
             </>
@@ -371,6 +406,6 @@ export default function App() {
           schliessen={() => setDruck(false)}
         />
       )}
-    </>
+    </Groesse.Provider>
   )
 }

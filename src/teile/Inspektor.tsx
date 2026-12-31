@@ -12,6 +12,7 @@ import type { Simulation } from '../rechnen/simulation'
 import { wertBei } from '../rechnen/simulation'
 import type { Cursor } from './Diagramm'
 import Feld from './Feld'
+import { useGroesse } from './groesse'
 import Symbol, { ICON } from './Symbol'
 import { reglername } from './Wirkungsplan'
 import { zahl } from './formate'
@@ -68,15 +69,18 @@ const ERKLAERT: Record<string, [string, string]> = {
 }
 
 export function BlockGruppe(p: BlockProps) {
+  const { praxis, einheit } = useGroesse()
+  // im Praxisbeispiel gelten dessen Einheit und Wertebereich
+  const sollfeld = (f: typeof FELDER.amp) => (praxis ? { ...f, ...praxis.soll, einheit: einheit.x } : f)
   if (p.auswahl === 'stoer' && p.stoerung) {
     return (
       <>
         <Titel rechts={p.stoerung.hoehe !== 0 && <button className="knopf leise" type="button" onClick={() => p.setZHoehe?.(0)}>Aus</button>}>Störgröße z</Titel>
         <div className="gruppe">
-          <Feld info={{ label: 'Höhe z', kurz: 'z', min: -10, max: 10, schritt: 0.05, einheit: 'V' }} wert={p.stoerung.hoehe} aendern={(v) => p.setZHoehe?.(v)} />
+          <Feld info={{ label: 'Höhe z', kurz: 'z', min: praxis ? -100 : -10, max: praxis ? 100 : 10, schritt: praxis ? 1 : 0.05, einheit: einheit.y }} wert={p.stoerung.hoehe} aendern={(v) => p.setZHoehe?.(v)} />
           <Feld info={{ label: 'Zeitpunkt', kurz: 't', min: 0, max: 2000, schritt: 1, einheit: 's' }} wert={p.stoerung.zeit} aendern={(v) => p.setZZeit?.(v)} ohneSchieber />
         </div>
-        <p className="fuss">Springt am Eingang der Strecke. 0 V = keine Störung.</p>
+        <p className="fuss">Springt am Eingang der Strecke. 0 {einheit.y} = keine Störung.{praxis ? ` Hier zum Beispiel: ${praxis.stoerung}, etwa −15 %.` : ''}</p>
       </>
     )
   }
@@ -96,8 +100,8 @@ export function BlockGruppe(p: BlockProps) {
       <>
         <Titel>Generator</Titel>
         <div className="gruppe">
-          <Feld info={FELDER.amp} wert={g.amp} aendern={setze('amp')} />
-          <Feld info={FELDER.offset} wert={g.offset} aendern={setze('offset')} />
+          <Feld info={sollfeld(FELDER.amp)} wert={g.amp} aendern={setze('amp')} />
+          <Feld info={sollfeld(FELDER.offset)} wert={g.offset} aendern={setze('offset')} />
           <Feld info={FELDER.td} wert={g.td} aendern={setze('td')} />
           <Feld info={{ label: 'Simulation bis t', kurz: 't', min: 1, max: 2000, schritt: 1, einheit: 's' }} wert={p.dauer} aendern={(v) => p.setDauer(v)} ohneSchieber />
         </div>
@@ -158,7 +162,7 @@ export function BlockGruppe(p: BlockProps) {
           </select>
         </div>
         {info.felder.map((f) => (
-          <Feld key={f} info={FELDER[f]} wert={block[f] ?? 0} aendern={(v) => aendere({ ...block, [f]: f === 'n' ? Math.round(v) : v })} />
+          <Feld key={f} info={praxis && f === 'k' ? { ...FELDER.k, min: 0.01, max: 100, schritt: 0.01 } : FELDER[f]} wert={block[f] ?? 0} aendern={(v) => aendere({ ...block, [f]: f === 'n' ? Math.round(v) : v })} />
         ))}
       </div>
       {block.art === 'PTeTb' && <p className="fuss">Wie der BORIS-Block P-TeTb: Die Strecke wird so gebaut, dass Tu = Te und Tg = Tb herauskommen.</p>}
@@ -246,13 +250,14 @@ export function EinstellregelGruppe({ regler, setRegler, daten, bloecke }: { reg
 }
 
 export function KreisKennwerte({ k }: { k: Kreisauswertung }) {
+  const { einheit } = useGroesse()
   return (
     <>
       <Titel>Kennwerte · Führungssprung</Titel>
       <div className="gruppe">
         <Zeile l="Überschwingen" klein="xm bezogen auf den Sprung" w={k.instabil ? '–' : zahl(k.ueberschwingen, 1)} einheit={k.instabil ? undefined : '%'} />
         <Zeile l="Ausregelzeit" klein="Band ±5 %" w={k.instabil ? '–' : zahl(k.ausregelzeit, 1)} einheit={k.instabil ? undefined : 's'} />
-        <Zeile l="Bleibende Regeldifferenz" klein="w − x am Ende" w={k.instabil ? '–' : zahl(k.bleibend, 3)} einheit={k.instabil ? undefined : 'V'} />
+        <Zeile l="Bleibende Regeldifferenz" klein="w − x am Ende" w={k.instabil ? '–' : zahl(k.bleibend, 3)} einheit={k.instabil ? undefined : einheit.x} />
       </div>
       <p className="fuss">{k.urteil}</p>
     </>
@@ -260,13 +265,14 @@ export function KreisKennwerte({ k }: { k: Kreisauswertung }) {
 }
 
 export function StoerKennwerte({ s, steuerung = false }: { s: Stoerauswertung; steuerung?: boolean }) {
+  const { einheit } = useGroesse()
   return (
     <>
       <Titel>Kennwerte · Störung</Titel>
       <div className="gruppe">
-        <Zeile l="Größte Abweichung" klein="durch z allein" w={zahl(s.abweichung, 3)} einheit="V" />
+        <Zeile l="Größte Abweichung" klein="durch z allein" w={zahl(s.abweichung, 3)} einheit={einheit.x} />
         {!steuerung && <Zeile l="Ausregelzeit" klein="ab z, Band ±5 % vom Sollwertsprung" w={s.ausregelzeit === null ? '–' : zahl(s.ausregelzeit, 1)} einheit={s.ausregelzeit === null ? undefined : 's'} />}
-        <Zeile l="Bleibende Abweichung" klein="durch z" w={zahl(s.bleibend, 3)} einheit="V" />
+        <Zeile l="Bleibende Abweichung" klein="durch z" w={zahl(s.bleibend, 3)} einheit={einheit.x} />
       </div>
       <p className="fuss">{steuerung ? 'Die Steuerung merkt von der Störung nichts und gleicht sie nicht aus.' : s.ausregelzeit === null ? 'Bis zum Ende nicht ins Band zurück. Mit I-Anteil verschwindet die Abweichung.' : 'Der Regler fängt die Störung ab.'}</p>
     </>
@@ -274,16 +280,18 @@ export function StoerKennwerte({ s, steuerung = false }: { s: Stoerauswertung; s
 }
 
 export function MessungGruppe({ sim, cursor }: { sim: Simulation; cursor: Cursor }) {
+  const { einheit } = useGroesse()
   const e = sim.geschlossen ? 'w' : 'y'
+  const ue = sim.geschlossen ? einheit.x : einheit.y
   const x1 = wertBei(sim, sim.aus, cursor.t1), x2 = wertBei(sim, sim.aus, cursor.t2)
   const y1 = wertBei(sim, sim.ein, cursor.t1), y2 = wertBei(sim, sim.ein, cursor.t2)
   return (
     <>
       <Titel>Messung</Titel>
       <div className="gruppe">
-        <Zeile l="Cursor 1" klein={`${e} = ${zahl(y1, 3)} V · x = ${zahl(x1, 3)} V`} w={zahl(cursor.t1, 2)} einheit="s" />
-        <Zeile l="Cursor 2" klein={`${e} = ${zahl(y2, 3)} V · x = ${zahl(x2, 3)} V`} w={zahl(cursor.t2, 2)} einheit="s" />
-        <Zeile l="Differenz" klein={`Δ${e} = ${zahl(y2 - y1, 3)} V · Δx = ${zahl(x2 - x1, 3)} V`} w={zahl(cursor.t2 - cursor.t1, 2)} einheit="s" />
+        <Zeile l="Cursor 1" klein={`${e} = ${zahl(y1, 3)} ${ue} · x = ${zahl(x1, 3)} ${einheit.x}`} w={zahl(cursor.t1, 2)} einheit="s" />
+        <Zeile l="Cursor 2" klein={`${e} = ${zahl(y2, 3)} ${ue} · x = ${zahl(x2, 3)} ${einheit.x}`} w={zahl(cursor.t2, 2)} einheit="s" />
+        <Zeile l="Differenz" klein={`Δ${e} = ${zahl(y2 - y1, 3)} ${ue} · Δx = ${zahl(x2 - x1, 3)} ${einheit.x}`} w={zahl(cursor.t2 - cursor.t1, 2)} einheit="s" />
       </div>
       <p className="fuss">Cursor ziehen oder anwählen und mit den Pfeiltasten schieben. Bereich aufziehen zum Vergrößern.</p>
     </>

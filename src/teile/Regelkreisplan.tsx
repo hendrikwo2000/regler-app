@@ -3,6 +3,7 @@
 // Die Darstellung aendert nur das Bild - gerechnet wird in App.tsx.
 
 import type { ReactNode } from 'react'
+import type { Praxis } from '../rechnen/groessen'
 
 export type Darstellung = 'einfach' | 'norm' | 'steuer'
 
@@ -17,6 +18,8 @@ interface Props {
   regler: string
   strecke: string
   stoerung: string
+  /** Praxisbeispiel mit eigenen Blocknamen, sonst null */
+  praxis: Praxis | null
 }
 
 const Y = 130
@@ -70,11 +73,14 @@ export default function Regelkreisplan(p: Props) {
   /** Stoergroesse: Pfeil und Wert sind zusammen anklickbar */
   const stoer = (x: number, oben: number) => klickbar(p.auswahl === 'stoer', () => p.setAuswahl('stoer'), `Störgröße z ${p.stoerung}`,
     <>
-      <rect x={x - 10} y={oben - 16} width={140} height={44} />
+      <rect x={x - 10} y={oben - 16} width={150} height={44} />
       {linie(`M${x} ${oben}V${Y - 28}`)}
       {text(x + 12, oben, 'z', 'k', 'start')}
-      {text(x + 12, oben + 20, p.stoerung, 'klein', 'start')}
+      {text(x + 12, oben + 20, p.praxis ? `${p.praxis.stoerung}: ${p.stoerung}` : p.stoerung, 'klein', 'start')}
     </>, 'eingang')
+
+  const n = p.praxis
+  const groessenname = n ? n.name.split(' (')[0] : ''
 
   return (
     <div className="kreisplan">
@@ -93,7 +99,7 @@ export default function Regelkreisplan(p: Props) {
             {punkt(870)}{linie(`M870 ${Y}V215H180V${Y + 12}`)}
             {text(255, Y - 24, 'Regeldifferenz')}{text(255, Y + 22, 'e', 'k')}
             {text(550, Y - 24, 'Stellgröße')}{text(550, Y + 22, 'y', 'k')}
-            {text(930, Y - 24, 'Regelgröße')}{text(930, Y + 22, 'x', 'k')}
+            {text(930, Y - 24, 'Regelgröße')}{text(930, Y + 22, 'x', 'k')}{text(930, Y + 42, groessenname, 'klein')}
             {text(525, 208, 'Rückführung')}
           </>
         )}
@@ -105,13 +111,13 @@ export default function Regelkreisplan(p: Props) {
             {rahmen(415, 72, 280, 106, 'Stelleinrichtung', '10 4 2 4')}
             {linie(`M8 ${Y}H39`)}{block('gen', 40, 95, 'w-Bildner', p.sollwert)}{linie(`M135 ${Y}H178`)}{summe(189)}{linie(`M200 ${Y}H224`)}
             {block('regler', 225, 125, 'Regelglied', p.regler)}{linie(`M350 ${Y}H424`)}
-            {block('steller', 425, 100, 'Steller', '')}{linie(`M525 ${Y}H574`)}
-            {block('stell', 575, 110, 'Stellglied', '')}{linie(`M685 ${Y}H714`)}
+            {block('steller', 425, 100, 'Steller', n?.steller ?? '')}{linie(`M525 ${Y}H574`)}
+            {block('stell', 575, 110, 'Stellglied', n?.stellglied ?? '')}{linie(`M685 ${Y}H714`)}
             {block('strecke', 715, 150, 'Regelstrecke', p.strecke)}{linie(`M865 ${Y}H982`)}
             {stoer(790, 24)}{punkt(905)}{linie(`M905 ${Y}V236H566`)}
-            {block('mess', 445, 120, 'Messglied', '', 209)}{linie(`M445 236H189V${Y + 12}`)}
+            {block('mess', 445, 120, 'Messglied', n?.messglied ?? '', 209)}{linie(`M445 236H189V${Y + 12}`)}
             {text(20, Y - 8, 'c', 'k')}{text(150, Y - 8, 'w', 'k')}{text(212, Y - 8, 'e', 'k')}{text(392, Y - 8, 'm', 'k')}
-            {text(550, Y - 8, 'y', 'k')}{text(940, Y - 8, 'x', 'k')}{text(205, 228, 'r', 'k')}
+            {text(550, Y - 8, 'y', 'k')}{text(940, Y - 8, 'x', 'k')}{text(205, 228, 'r', 'k')}{text(940, Y + 20, groessenname, 'klein')}
           </>
         )}
 
@@ -122,11 +128,11 @@ export default function Regelkreisplan(p: Props) {
             {eingang(105, 'Zielgröße c')}
             {linie(`M109 ${Y}H189`)}
             {block('steuerglied', 190, 150, 'Steuerglied', 'y = w / KS')}{linie(`M340 ${Y}H399`)}
-            {block('steller', 400, 110, 'Steller', '')}{linie(`M510 ${Y}H589`)}
-            {block('stell', 590, 115, 'Stellglied', '')}{linie(`M705 ${Y}H744`)}
+            {block('steller', 400, 110, 'Steller', n?.steller ?? '')}{linie(`M510 ${Y}H589`)}
+            {block('stell', 590, 115, 'Stellglied', n?.stellglied ?? '')}{linie(`M705 ${Y}H744`)}
             {block('strecke', 745, 150, 'Steuerstrecke', p.strecke)}{linie(`M895 ${Y}H982`)}
             {stoer(820, 24)}
-            {text(370, Y - 8, 'm', 'k')}{text(550, Y - 8, 'y', 'k')}{text(940, Y - 8, 'x', 'k')}
+            {text(370, Y - 8, 'm', 'k')}{text(550, Y - 8, 'y', 'k')}{text(940, Y - 8, 'x', 'k')}{text(940, Y + 20, groessenname, 'klein')}
           </>
         )}
       </svg>
