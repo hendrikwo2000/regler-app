@@ -9,7 +9,7 @@ import { PRAXIS } from '../rechnen/groessen'
 import type { GroessenId } from '../rechnen/groessen'
 import { useGroesse } from './groesse'
 import type { Block, Blockart, Generator, Regler } from '../rechnen/modell'
-import { BLOCKARTEN, SYMBOL, VORLAGEN, neuerBlock } from '../rechnen/modell'
+import { ALLE_VORLAGEN, BLOCKARTEN, SYMBOL, neuerBlock } from '../rechnen/modell'
 import Symbol, { ICON } from './Symbol'
 import { zahl } from './formate'
 
@@ -139,7 +139,7 @@ export default function Wirkungsplan(p: Props) {
         {!p.ohneVorlage && !praxis && (
           <label className="vorlage"><span>Vorlage</span>
             <select className="auswahl" value={p.vorlage} onChange={(e) => p.setVorlage(e.target.value)}>
-              {Object.entries(VORLAGEN).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
+              {Object.entries(ALLE_VORLAGEN).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
             </select>
           </label>
         )}

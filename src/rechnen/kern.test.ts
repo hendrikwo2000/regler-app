@@ -1,3 +1,4 @@
+import { WEITERE_VORLAGEN, bloeckeAus } from './modell'
 import { PRAXIS } from './groessen'
 import { auswertenStoerung } from './auswertung'
 import { steuerGenerator } from './modell'
@@ -240,4 +241,44 @@ describe('Praxisbeispiele', () => {
       expect(Math.max(...sim.stell!)).toBeLessThanOrEqual(200)
     })
   }
+})
+
+describe('Weitere Vorlagen', () => {
+  it('reine I-Strecke: keine Einstellregel mit riesigem KPR, sondern ein Hinweis', () => {
+    const v = WEITERE_VORLAGEN.I
+    const d = streckendaten(bloeckeAus(v), v.generator)
+    expect(d.tu).toBe(0)
+    expect(auslegen('chr', 'PI', { ueber: 'ohne', verhalten: 'fuehrung' }, d)).toHaveProperty('fehler')
+  })
+  const messen = (id: string) => {
+    const v = WEITERE_VORLAGEN[id]
+    const bloecke = bloeckeAus(v)
+    const aw = auswerten(simuliere({ generator: v.generator, bloecke, regler: null }), bloecke)
+    return { methode: aw.methode, w: (k: string) => aw.werte.find((x) => x.id === k)!.wert }
+  }
+  it('I: KIS = 1 / TI, keine Verzugszeit', () => {
+    const m = messen('I')
+    expect(m.methode).toBe('IT')
+    expect(m.w('kis')).toBeCloseTo(0.2, 2)
+    expect(m.w('t1')).toBeCloseTo(0, 1)
+  })
+  it('I-Tt: die Totzeit erscheint als Verzugszeit', () => {
+    const m = messen('ITt')
+    expect(m.w('kis')).toBeCloseTo(0.2, 2)
+    expect(m.w('t1')).toBeCloseTo(2, 1)
+  })
+  it('P-T1-Tt: KPS, T1 und Tt getrennt', () => {
+    const m = messen('PT1Tt')
+    expect(m.methode).toBe('PT1')
+    expect(m.w('kps')).toBeCloseTo(2, 2)
+    expect(m.w('t1')).toBeCloseTo(5, 1)
+    expect(m.w('tt')).toBeCloseTo(2, 2)
+  })
+  it('P-T2 aperiodisch: Wendetangente', () => {
+    const m = messen('PT2')
+    expect(m.methode).toBe('PTn')
+    expect(m.w('kps')).toBeCloseTo(2, 2)
+    expect(m.w('tu')).toBeGreaterThan(0.5)
+    expect(m.w('tg')).toBeGreaterThan(m.w('tu'))
+  })
 })

@@ -130,6 +130,19 @@ export const VORLAGEN: Record<string, Vorlage> = {
   IT1: { name: 'I-T1-Strecke', text: 'Wächst ohne Endwert immer weiter', bloecke: [{ art: 'PT1', k: 1, t: 1 }, { art: 'I', ti: 1 }], generator: { amp: 1, offset: 0, td: 0 } },
 }
 
+/**
+ * Weitere Vorlagen zum Ausprobieren. Sie stehen nur in der Auswahl im Plan -
+ * der Aufgabenmodus fragt weiter nur die sechs Typen aus LF08 ab.
+ */
+export const WEITERE_VORLAGEN: Record<string, Vorlage> = {
+  I: { name: 'I-Strecke', text: 'Steigt gleichmäßig, ohne Verzögerung', bloecke: [{ art: 'I', ti: 5 }], generator: { amp: 1, offset: 0, td: 1 } },
+  ITt: { name: 'I-Tt-Strecke', text: 'Wie I, beginnt erst nach der Totzeit', bloecke: [{ art: 'Tt', tt: 2 }, { art: 'I', ti: 5 }], generator: { amp: 1, offset: 0, td: 1 } },
+  PT1Tt: { name: 'P-T1-Tt-Strecke', text: 'Wie P-T1, beginnt erst nach der Totzeit', bloecke: [{ art: 'Tt', tt: 2 }, { art: 'PT1', k: 2, t: 5 }], generator: { amp: 1, offset: 0, td: 1 } },
+  PT2: { name: 'P-T2-Strecke (aperiodisch)', text: 'Zwei Speicher, ohne Überschwingen', bloecke: [{ art: 'PT2', k: 2, t1: 5, t2: 2 }], generator: { amp: 1, offset: 0, td: 1 } },
+}
+
+export const ALLE_VORLAGEN: Record<string, Vorlage> = { ...VORLAGEN, ...WEITERE_VORLAGEN }
+
 export const START_GENERATOR: Generator = { amp: 1, offset: 0, td: 2 }
 export const START_REGLER: Regler = { kp: 1, tn: 5, tv: 1, tvz: 0.1, pAn: true, iAn: true, dAn: false }
 

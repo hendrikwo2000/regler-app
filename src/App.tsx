@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Block, Generator, Regler } from './rechnen/modell'
-import { START_REGLER, VORLAGEN, automatischeDauer, bloeckeAus, glatt, neueId, steuerGenerator } from './rechnen/modell'
+import { ALLE_VORLAGEN, START_REGLER, VORLAGEN, automatischeDauer, bloeckeAus, glatt, neueId, steuerGenerator } from './rechnen/modell'
 import type { Darstellung } from './teile/Regelkreisplan'
 import { PRAXIS, VOLT } from './rechnen/groessen'
 import type { GroessenId } from './rechnen/groessen'
@@ -105,8 +105,8 @@ export default function App() {
 
   const setVorlage = (v: string) => {
     setVorlageRoh(v)
-    setBloecke(bloeckeAus(VORLAGEN[v]))
-    setGenerator(VORLAGEN[v].generator)
+    setBloecke(bloeckeAus(ALLE_VORLAGEN[v]))
+    setGenerator(ALLE_VORLAGEN[v].generator)
     setDauerManuell(null)
     setZoom(null)
     setGemerkt([])

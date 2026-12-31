@@ -284,7 +284,9 @@ export function streckendaten(bloecke: Block[], generator: Generator): Streckend
     if (b.art === 'Tt') tt += b.tt ?? 0
   }
   zk.sort((a, b) => b - a)
-  const tu = ausgleich ? w('tu') : w('t1')
+  // Eine reine I-Strecke hat T1 = 0; aus Rechenrauschen wuerde sonst ein riesiges KPR
+  const t1 = w('t1') < 0.01 ? 0 : w('t1')
+  const tu = ausgleich ? w('tu') : t1
   const tg = w('tg')
   // n und T: einzelnes P-Tn direkt, sonst aus der Tabelle (FS 1.1.2)
   const einzig = roh.filter((b) => b.art !== 'Tt')
@@ -301,7 +303,7 @@ export function streckendaten(bloecke: Block[], generator: Generator): Streckend
     kps: ausgleich ? w('kps') : 1,
     tu: Number.isFinite(tu) ? tu : NaN,
     tg,
-    kis: w('kis'), tis: w('tis'), t1: w('t1'),
+    kis: w('kis'), tis: w('tis'), t1,
     zeitkonstanten: zk,
     tsum: zk.reduce((s, x) => s + x, 0) + tt,
     n, T,
