@@ -1,3 +1,4 @@
+import { steuerGenerator } from './modell'
 import { describe, expect, it } from 'vitest'
 import type { Block, Generator, Regler } from './modell'
 import { neueId } from './modell'
@@ -180,5 +181,18 @@ describe('Sonderfaelle der Auswertung', () => {
   it('P-T2s ohne Ueberschwingen faellt auf die Wendetangente zurueck', () => {
     const bl = [b({ art: 'PTn', k: 1, t: 3, n: 3 }), b({ art: 'PT2s', k: 1, t: 0.3, d: 0.6 })]
     expect(auswerten(simuliere({ generator: g(), bloecke: bl, regler: null }), bl).methode).toBe('PTn')
+  })
+})
+
+describe('Steuerung ohne Rueckfuehrung', () => {
+  it('erreicht bei einer P-Strecke den Sollwert mit y = w / KS', () => {
+    const bloecke = [{ id: 'a', art: 'PT1' as const, k: 4, t: 1 }]
+    const generator = steuerGenerator(bloecke, { amp: 2, offset: 0, td: 0 })
+    expect(generator.amp).toBeCloseTo(0.5)
+    expect(simuliere({ generator, bloecke, regler: null, dauer: 10 }).endwert).toBeCloseTo(2, 3)
+  })
+  it('laesst I-Glieder aus KS heraus', () => {
+    const bloecke = [{ id: 'a', art: 'PT1' as const, k: 2, t: 1 }, { id: 'b', art: 'I' as const, ti: 5 }]
+    expect(steuerGenerator(bloecke, { amp: 1, offset: 0, td: 0 }).amp).toBeCloseTo(0.5)
   })
 })

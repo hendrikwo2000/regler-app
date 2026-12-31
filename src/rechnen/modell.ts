@@ -157,6 +157,15 @@ export function streckenverstaerkung(bloecke: Block[]): number {
   return ks
 }
 
+/**
+ * Steuerung ohne Rueckfuehrung: feste Stellgroesse y = w / KS aus dem Sollwert.
+ * I-Glieder zaehlen nicht zu KS - dort laeuft x davon, das soll man sehen.
+ */
+export function steuerGenerator(bloecke: Block[], soll: Generator): Generator {
+  const ks = streckenverstaerkung(bloecke.filter((b) => b.art !== 'I'))
+  return { td: soll.td, amp: soll.amp / ks, offset: soll.offset / ks }
+}
+
 /** Grobe Zeitskala der Strecke: Summe aller Verzoegerungen. */
 export function zeitskala(bloecke: Block[]): number {
   let s = 0

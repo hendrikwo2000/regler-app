@@ -1,8 +1,10 @@
-// Wirkungsplan wie in BORIS: Generator, Bloecke, Anzeige; im Regelkreis mit
-// Vergleichsstelle, PID-Regler und Rueckfuehrung. Ein Klick waehlt einen
+// Wirkungsplan wie in BORIS: Generator, Bloecke, Anzeige. Im Regelkreis steht
+// stattdessen der feste Plan aus Regelkreisplan.tsx. Ein Klick waehlt einen
 // Block aus, seine Werte stehen dann im Inspektor rechts.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import Regelkreisplan from './Regelkreisplan'
+import type { Darstellung } from './Regelkreisplan'
 import type { Block, Blockart, Generator, Regler } from '../rechnen/modell'
 import { BLOCKARTEN, SYMBOL, VORLAGEN, neuerBlock } from '../rechnen/modell'
 import Symbol, { ICON } from './Symbol'
@@ -26,6 +28,8 @@ interface Props {
   setAuswahl: (a: Auswahl) => void
   /** Beschriftung des verdeckten Blocks im Aufgabenmodus */
   raetsel?: string
+  darstellung: Darstellung
+  setDarstellung: (d: Darstellung) => void
 }
 
 const z1 = (v: number | undefined, s = 1) => zahl(v ?? NaN, s)
@@ -57,13 +61,17 @@ export function generatortext(g: Generator): string {
   return g.offset !== 0 ? `${zahl(g.offset, 2)} → ${zahl(g.offset + g.amp, 2)} V bei ${zahl(g.td, 1)} s` : `${zahl(g.amp, 2)} V bei ${zahl(g.td, 1)} s`
 }
 
+/** Sollwert im Regelkreis: nur der Wert, die Zeiten stehen im Fenster */
+function sollwerttext(g: Generator): string {
+  return g.offset !== 0 ? `${zahl(g.offset, 2)} → ${zahl(g.offset + g.amp, 2)} V` : `${zahl(g.amp, 2)} V`
+}
+
 const PALETTE: Blockart[] = ['P', 'PT1', 'PT2', 'PTn', 'PT2s', 'PTeTb', 'I', 'Tt']
 
 export default function Wirkungsplan(p: Props) {
   const [palette, setPalette] = useState(false)
   const karte = useRef<HTMLElement>(null)
   const plan = useRef<HTMLDivElement>(null)
-  const [rueck, setRueck] = useState<{ left: number; width: number; top: number; height: number } | null>(null)
   const [palettePos, setPalettePos] = useState({ left: 0, top: 0 })
   const kreis = p.modus === 'kreis'
   const aufgabe = p.modus === 'aufgabe'
@@ -89,22 +97,7 @@ export default function Wirkungsplan(p: Props) {
         setPalettePos((alt) => (alt.left === pos.left && alt.top === pos.top ? alt : pos))
       }
     }
-    if (kreis) {
-      const pr = pl.getBoundingClientRect()
-      const a = pl.querySelector('.summe')?.getBoundingClientRect()
-      const e = pl.querySelector('[data-ende]')?.getBoundingClientRect()
-      if (a && e) {
-        const neu = { left: a.left + a.width / 2 - pr.left, width: e.left + e.width / 2 - a.left - a.width / 2, top: a.bottom - pr.top, height: pr.bottom - a.bottom - 8 }
-        // nur bei echter Aenderung setzen, sonst rendert der Effekt sich endlos selbst
-        setRueck((alt) => (alt && Object.keys(neu).every((k) => Math.abs(alt[k as keyof typeof neu] - neu[k as keyof typeof neu]) < 0.5) ? alt : neu))
-      }
-    }
   })
-  useEffect(() => {
-    const neu = () => setRueck(null)
-    window.addEventListener('resize', neu)
-    return () => window.removeEventListener('resize', neu)
-  }, [])
 
   const pfeil = <span className="verbindung">{ICON.pfeil}</span>
   const knopf = (id: Auswahl, pfad: string, name: string, param: string) => (
@@ -113,14 +106,21 @@ export default function Wirkungsplan(p: Props) {
       <span><span className="name">{name}</span><span className="param">{param}</span></span>
     </button>
   )
-  const fest = (pfad: string, name: string, param: string, extra?: Record<string, string>) => (
-    <span className="block fest" {...extra}><Symbol pfad={pfad} /><span><span className="name">{name}</span><span className="param">{param}</span></span></span>
+  const fest = (pfad: string, name: string, param: string) => (
+    <span className="block fest"><Symbol pfad={pfad} /><span><span className="name">{name}</span><span className="param">{param}</span></span></span>
   )
 
   return (
     <section ref={karte} style={{ position: 'relative' }} aria-label="Wirkungsplan">
       <div className="plan-kopf">
         <h2>Wirkungsplan</h2>
+        {kreis && (
+          <div className="seg klein" role="group" aria-label="Darstellung">
+            {([['einfach', 'Einfach'], ['norm', 'DIN IEC'], ['steuer', 'Steuerung']] as const).map(([d, name]) => (
+              <button key={d} type="button" aria-pressed={p.darstellung === d} onClick={() => p.setDarstellung(d)}>{name}</button>
+            ))}
+          </div>
+        )}
         {!p.ohneVorlage && (
           <label className="vorlage"><span>Vorlage</span>
             <select className="auswahl" value={p.vorlage} onChange={(e) => p.setVorlage(e.target.value)}>
@@ -129,7 +129,15 @@ export default function Wirkungsplan(p: Props) {
           </label>
         )}
       </div>
-      <div className={'plan' + (kreis ? ' kreis' : '')} ref={plan}>
+      {kreis ? (
+        <Regelkreisplan
+          darstellung={p.darstellung} auswahl={p.auswahl} setAuswahl={p.setAuswahl}
+          streckeGewaehlt={p.bloecke.some((b) => b.id === p.auswahl)} streckeWaehlen={() => p.setAuswahl(p.bloecke[0].id)}
+          sollwert={sollwerttext(p.generator)} regler={p.darstellung === 'norm' ? reglername(p.regler).replace('-Regler', '') : reglername(p.regler)}
+          strecke={p.bloecke.length > 1 ? `${p.bloecke.length} Blöcke` : BLOCKARTEN[p.bloecke[0].art].name}
+        />
+      ) : (
+      <div className="plan" ref={plan}>
         {aufgabe ? (
           <>
             {fest(SYMBOL.generator, 'Sprung y', generatortext(p.generator))}{pfeil}
@@ -138,15 +146,14 @@ export default function Wirkungsplan(p: Props) {
           </>
         ) : (
           <>
-            {knopf('gen', SYMBOL.generator, kreis ? 'Sollwert w' : 'Sprung y', generatortext(p.generator))}{pfeil}
-            {kreis && <><span className="summe" aria-label="Vergleichsstelle">−</span>{pfeil}{knopf('regler', SYMBOL.regler, reglername(p.regler), reglertext(p.regler))}{pfeil}</>}
+            {knopf('gen', SYMBOL.generator, 'Sprung y', generatortext(p.generator))}{pfeil}
             {p.bloecke.map((b) => <span key={b.id} style={{ display: 'contents' }}>{knopf(b.id, BLOCKARTEN[b.art].pfad, BLOCKARTEN[b.art].name, kurztext(b))}{pfeil}</span>)}
             <button type="button" className="plus-block" aria-label="Block anhängen" aria-expanded={palette} onClick={() => setPalette(!palette)}>{ICON.plus}</button>{pfeil}
-            {fest(SYMBOL.anzeige, 'Anzeige', 'x(t)', { 'data-ende': '' })}
-            {kreis && rueck && <div className="rueck" style={rueck}><span>Rückführung x</span></div>}
+            {fest(SYMBOL.anzeige, 'Anzeige', 'x(t)')}
           </>
         )}
       </div>
+      )}
       {palette && (
         <div className="palette-fenster" style={palettePos} role="dialog" aria-label="Block anhängen">
           <div className="palette">

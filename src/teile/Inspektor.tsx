@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Block, Blockart, Generator, Regler } from '../rechnen/modell'
-import { BLOCKARTEN, FELDER, SYMBOL } from '../rechnen/modell'
+import { BLOCKARTEN, FELDER, SYMBOL, neuerBlock } from '../rechnen/modell'
 import type { Auswertung, Kreisauswertung } from '../rechnen/auswertung'
 import type { Approximation, Verfahren } from '../rechnen/approximation'
 import type { Regel, Streckendaten } from '../rechnen/einstellregel'
@@ -53,15 +53,33 @@ interface BlockProps {
   dauer: number
   dauerManuell: boolean
   setDauer: (d: number | null) => void
+  /** Regelkreis: die Bloecke der Strecke werden hier gewaehlt und angehaengt */
+  imKreis?: boolean
+}
+
+const ERKLAERT: Record<string, [string, string]> = {
+  steller: ['Steller', 'Bildet aus der Reglerausgangsgröße m die Stellgröße y. Hier ideal (Faktor 1).'],
+  stell: ['Stellglied', 'Greift in den Massen- oder Energiestrom ein, zum Beispiel als Ventil. Hier ideal (Faktor 1).'],
+  mess: ['Messglied', 'Erfasst die Regelgröße x und liefert die Rückführgröße r. Hier ideal (r = x).'],
+  steuerglied: ['Steuerglied', 'Gibt eine feste Stellgröße y = w / KS vor. Den Sollwert stellst du links an der Zielgröße c ein.'],
 }
 
 export function BlockGruppe(p: BlockProps) {
+  const erklaert = ERKLAERT[p.auswahl]
+  if (erklaert) {
+    return (
+      <>
+        <Titel>{erklaert[0]}</Titel>
+        <p className="fuss">{erklaert[1]}</p>
+      </>
+    )
+  }
   if (p.auswahl === 'gen') {
     const g = p.generator
     const setze = (k: keyof Generator) => (v: number) => p.setGenerator({ ...g, [k]: v })
     return (
       <>
-        <Titel>GENERATOR</Titel>
+        <Titel>Generator</Titel>
         <div className="gruppe">
           <Feld info={FELDER.amp} wert={g.amp} aendern={setze('amp')} />
           <Feld info={FELDER.offset} wert={g.offset} aendern={setze('offset')} />
@@ -77,7 +95,7 @@ export function BlockGruppe(p: BlockProps) {
     const setze = (k: keyof Regler) => (v: number | boolean) => p.setRegler({ ...r, [k]: v })
     return (
       <>
-        <Titel>{reglername(r).toUpperCase()}</Titel>
+        <Titel>{reglername(r)}</Titel>
         <div className="gruppe">
           <div className="zeile">
             <span className="l">Anteile</span>
@@ -104,8 +122,19 @@ export function BlockGruppe(p: BlockProps) {
     <>
       <Titel rechts={p.bloecke.length > 1 && (
         <button className="knopf leise" type="button" onClick={() => { const rest = p.bloecke.filter((b) => b.id !== block.id); p.setBloecke(rest); p.setAuswahl(rest[0].id) }}>Entfernen</button>
-      )}>{info.name.toUpperCase()}</Titel>
+      )}>{p.imKreis ? `Regelstrecke: ${info.name}` : info.name}</Titel>
       <div className="gruppe">
+        {p.imKreis && (
+          <div className="zeile streckenliste">
+            {p.bloecke.map((b) => (
+              <button key={b.id} type="button" className="knopf" aria-pressed={b.id === block.id} onClick={() => p.setAuswahl(b.id)}>{BLOCKARTEN[b.art].name}</button>
+            ))}
+            <select value="" aria-label="Block anhängen" onChange={(e) => { const n = neuerBlock(e.target.value as Blockart); p.setBloecke([...p.bloecke, n]); p.setAuswahl(n.id) }}>
+              <option value="" disabled>+ Block</option>
+              {PALETTE.map((a) => <option key={a} value={a}>{BLOCKARTEN[a].name}</option>)}
+            </select>
+          </div>
+        )}
         <div className="zeile">
           <Symbol pfad={info.pfad} />
           <span className="l">Blockart</span>
@@ -126,7 +155,7 @@ export function BlockGruppe(p: BlockProps) {
 export function StreckenKennwerte({ aw }: { aw: Auswertung }) {
   return (
     <>
-      <Titel>KENNWERTE · {aw.verfahren.toUpperCase()}</Titel>
+      <Titel>Kennwerte · {aw.verfahren}</Titel>
       <div className="gruppe">
         {aw.werte.map((w) => (
           <Zeile key={w.id} l={w.bez} klein={w.zusatz ? `${w.lang}, ${w.zusatz}` : w.lang} w={zahl(w.wert, w.stellen)} einheit={w.einheit} />
@@ -143,7 +172,7 @@ export function ApproxGruppe({ liste, gewaehlt, setGewaehlt }: { liste: Approxim
   const aktiv = liste.find((a) => a.verfahren === gewaehlt)
   return (
     <>
-      <Titel>APPROXIMATION</Titel>
+      <Titel>Approximation</Titel>
       <div className="gruppe">
         {liste.map((a) => {
           const haupt = a.werte.filter((w) => ['t1', 't2', 'T', 'n', 'beta', 'tt', 'alpha'].includes(w.id)).slice(0, 3)
@@ -172,7 +201,7 @@ export function EinstellregelGruppe({ regler, setRegler, daten, bloecke }: { reg
   const e = typ ? auslegen(regel, typ, varianten, daten, { kkrit: krit?.kkrit, tkrit: krit?.tkrit, dVorgabe }) : { fehler: 'Erst P-, I- oder D-Anteil wählen.' }
   return (
     <>
-      <Titel>EINSTELLREGEL · {typ ?? '–'}</Titel>
+      <Titel>Einstellregel · {typ ?? '–'}</Titel>
       <div className="gruppe">
         <div className="zeile">
           <span className="l">Regel<small>{info.quelle}</small></span>
@@ -204,7 +233,7 @@ export function EinstellregelGruppe({ regler, setRegler, daten, bloecke }: { reg
 export function KreisKennwerte({ k }: { k: Kreisauswertung }) {
   return (
     <>
-      <Titel>KENNWERTE · FÜHRUNGSSPRUNG</Titel>
+      <Titel>Kennwerte · Führungssprung</Titel>
       <div className="gruppe">
         <Zeile l="Überschwingen" klein="xm bezogen auf den Sprung" w={k.instabil ? '–' : zahl(k.ueberschwingen, 1)} einheit={k.instabil ? undefined : '%'} />
         <Zeile l="Ausregelzeit" klein="Band ±5 %" w={k.instabil ? '–' : zahl(k.ausregelzeit, 1)} einheit={k.instabil ? undefined : 's'} />
@@ -221,7 +250,7 @@ export function MessungGruppe({ sim, cursor }: { sim: Simulation; cursor: Cursor
   const y1 = wertBei(sim, sim.ein, cursor.t1), y2 = wertBei(sim, sim.ein, cursor.t2)
   return (
     <>
-      <Titel>MESSUNG</Titel>
+      <Titel>Messung</Titel>
       <div className="gruppe">
         <Zeile l="Cursor 1" klein={`${e} = ${zahl(y1, 3)} V · x = ${zahl(x1, 3)} V`} w={zahl(cursor.t1, 2)} einheit="s" />
         <Zeile l="Cursor 2" klein={`${e} = ${zahl(y2, 3)} V · x = ${zahl(x2, 3)} V`} w={zahl(cursor.t2, 2)} einheit="s" />
@@ -238,7 +267,7 @@ export function GemerktGruppe({ liste, schalten, entfernen }: { liste: Gemerkt[]
   if (!liste.length) return null
   return (
     <>
-      <Titel>GEMERKTE KURVEN</Titel>
+      <Titel>Gemerkte Kurven</Titel>
       <div className="gruppe">
         {liste.map((g, i) => (
           <div className="zeile" key={g.id}>

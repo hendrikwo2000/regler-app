@@ -166,7 +166,7 @@ export default function AufgabeInspektor(p: Props) {
 
       {p.art === 'erkennen' && (
         <>
-          <Titel>1 · STRECKENTYP</Titel>
+          <Titel>1 · Streckentyp</Titel>
           <div className="gruppe">
             <div className="typen">
               {TYPEN.map((t) => (
@@ -177,13 +177,13 @@ export default function AufgabeInspektor(p: Props) {
               ))}
             </div>
           </div>
-          <Titel>2 · PARAMETER</Titel>
+          <Titel>2 · Parameter</Titel>
           <div className="gruppe">
             {p.typWahl ? fragen.map(feldZeile) : <div className="zeile"><span className="l" style={{ color: 'var(--label-3)' }}>Erst den Streckentyp wählen</span></div>}
           </div>
           {p.typWahl && (
             <>
-              <Titel>3 · BLOCKSCHALTBILD</Titel>
+              <Titel>3 · Blockschaltbild</Titel>
               <div className="gruppe"><div className="bsb"><Blockschaltbild typ={p.typWahl} werte={p.eingaben} /></div></div>
             </>
           )}
@@ -192,16 +192,16 @@ export default function AufgabeInspektor(p: Props) {
 
       {p.art === 'approximieren' && ap && (
         <>
-          <Titel>AUFGABE</Titel>
+          <Titel>Aufgabe</Titel>
           <div className="gruppe"><div className="gegeben">Approximieren Sie die Strecke aus der Sprungantwort nach dem Verfahren <b>{ap.name}</b>. Bedingung: {ap.bedingung}.</div></div>
-          <Titel>DEINE WERTE</Titel>
+          <Titel>Deine Werte</Titel>
           <div className="gruppe">{fragen.map(feldZeile)}</div>
         </>
       )}
 
       {p.art === 'auslegen' && p.aufgabe.regel && p.daten && (
         <>
-          <Titel>GEGEBEN</Titel>
+          <Titel>Gegeben</Titel>
           <div className="gruppe">
             {p.daten.ausgleich ? (
               <>
@@ -220,16 +220,16 @@ export default function AufgabeInspektor(p: Props) {
               </>
             )}
           </div>
-          <Titel>AUFGABE</Titel>
+          <Titel>Aufgabe</Titel>
           <div className="gruppe"><div className="gegeben">Legen Sie einen <b>{p.aufgabe.regel.typ}-Regler</b> nach <b>{regeltext(p.aufgabe.regel)}</b> aus.</div></div>
-          <Titel>DEINE WERTE</Titel>
+          <Titel>Deine Werte</Titel>
           <div className="gruppe">{fragen.map(feldZeile)}</div>
         </>
       )}
 
       {!klausur && p.art !== 'auslegen' && methodeGerade && (p.art === 'erkennen' || p.aufgabe.verfahren === 'wtv' || p.aufgabe.verfahren === 'nT' || p.aufgabe.verfahren === 'pt3') && (
         <>
-          <Titel>HILFE</Titel>
+          <Titel>Hilfe</Titel>
           <div className="gruppe">
             {p.geradeAn ? (
               <>
@@ -262,7 +262,7 @@ export default function AufgabeInspektor(p: Props) {
 
       {zeigen && (
         <>
-          <Titel>LÖSUNG</Titel>
+          <Titel>Lösung</Titel>
           <div className="gruppe">
             {p.art === 'erkennen' && <Rechenweg titel={`Rechenweg · ${p.aw.verfahren}`} zeilen={p.aw.rechenweg} />}
             {p.art === 'approximieren' && ap && <Rechenweg titel={`Rechenweg · ${ap.name}`} zeilen={[...p.aw.rechenweg.slice(0, 1), ...ap.rechenweg]} />}
@@ -271,7 +271,7 @@ export default function AufgabeInspektor(p: Props) {
         </>
       )}
 
-      <Titel>NEUE AUFGABE</Titel>
+      <Titel>Neue Aufgabe</Titel>
       <div className="gruppe">
         <div className="zeile">
           <select value={p.wahl} onChange={(e) => p.setWahl(e.target.value)} aria-label="Art der neuen Aufgabe" style={{ flex: 1, maxWidth: 'none' }}>

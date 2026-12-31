@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Block, Generator, Regler } from './rechnen/modell'
-import { START_REGLER, VORLAGEN, automatischeDauer, bloeckeAus } from './rechnen/modell'
+import { START_REGLER, VORLAGEN, automatischeDauer, bloeckeAus, steuerGenerator } from './rechnen/modell'
+import type { Darstellung } from './teile/Regelkreisplan'
 import { simuliere } from './rechnen/simulation'
 import type { Simulation } from './rechnen/simulation'
 import { auswerten, auswertenKreis, ausGerade } from './rechnen/auswertung'
@@ -69,6 +70,7 @@ export default function App() {
   const [regler, setRegler] = useState<Regler>(() => (startModus() === 'kreis' ? vorbelegterRegler(VORLAGEN[START_VORLAGE].generator, bloeckeAus(VORLAGEN[START_VORLAGE])) : START_REGLER))
   const [reglerVorbelegt, setReglerVorbelegt] = useState(() => startModus() === 'kreis')
   const [auswahl, setAuswahl] = useState<string>(() => (startModus() === 'kreis' ? 'regler' : 'gen'))
+  const [darstellung, setDarstellungRoh] = useState<Darstellung>('einfach')
   const [dauerManuell, setDauerManuell] = useState<number | null>(null)
   const [zoom, setZoom] = useState<Zoom | null>(null)
   const [konstruktionAn, setKonstruktionAn] = useState(true)
@@ -115,20 +117,29 @@ export default function App() {
     history.replaceState(null, '', m === 'strecke' ? location.pathname : '#' + m)
   }
 
+  const setDarstellung = (d: Darstellung) => {
+    setDarstellungRoh(d)
+    setAuswahl(d === 'steuer' ? 'steuerglied' : 'regler')
+    setZoom(null)
+  }
+
   // ---------- Rechnen ----------
-  const kreis = modus === 'kreis'
+  // Steuerung: Ansicht Regelkreis, gerechnet wird aber die offene Strecke
+  const steuern = modus === 'kreis' && darstellung === 'steuer'
+  const kreis = modus === 'kreis' && !steuern
   const aufgabeAktiv = modus === 'aufgabe' && stand
   const aktBloecke = aufgabeAktiv ? stand.aufgabe.bloecke : bloecke
   const aktGenerator = aufgabeAktiv ? stand.aufgabe.generator : generator
+  const simGenerator = useMemo(() => (steuern ? steuerGenerator(aktBloecke, aktGenerator) : aktGenerator), [steuern, aktBloecke, aktGenerator])
   const dauer = !aufgabeAktiv && dauerManuell ? dauerManuell : automatischeDauer(aktBloecke, aktGenerator, kreis)
 
   const sim = useMemo(
-    () => simuliere({ generator: aktGenerator, bloecke: aktBloecke, regler: kreis ? regler : null, dauer }),
-    [aktGenerator, aktBloecke, kreis, regler, dauer],
+    () => simuliere({ generator: simGenerator, bloecke: aktBloecke, regler: kreis ? regler : null, dauer }),
+    [simGenerator, aktBloecke, kreis, regler, dauer],
   )
   const aw = useMemo(() => auswerten(kreis ? simuliere({ generator: aktGenerator, bloecke: aktBloecke, regler: null }) : sim, aktBloecke), [kreis, sim, aktGenerator, aktBloecke])
   const kaw = useMemo(() => (kreis ? auswertenKreis(sim) : null), [kreis, sim])
-  const approxNoetig = !kreis && aw.methode === 'PTn' && (modus === 'strecke' || stand?.aufgabe.art === 'approximieren')
+  const approxNoetig = modus !== 'kreis' && aw.methode === 'PTn' && (modus === 'strecke' || stand?.aufgabe.art === 'approximieren')
   const approx = useMemo(() => (approxNoetig ? approximiere(sim, aktBloecke) : null), [approxNoetig, sim, aktBloecke])
   const daten = useMemo(() => {
     if (kreis) return streckendaten(bloecke, generator)
@@ -167,8 +178,8 @@ export default function App() {
   // ---------- Diagramm ----------
   let konstruktion: Konstruktion[] = (kreis ? kaw?.konstruktion : aw.konstruktion) ?? []
   if (modus === 'aufgabe' && (!zeigeLoesung || stand?.aufgabe.art === 'auslegen')) konstruktion = []
-  if (modus !== 'aufgabe' && !konstruktionAn) konstruktion = []
-  const alte = modus === 'aufgabe' ? [] : gemerkt.filter((g) => g.an && g.sim.geschlossen === kreis).map((g) => g.sim)
+  if (steuern || (modus !== 'aufgabe' && !konstruktionAn)) konstruktion = []
+  const alte = modus === 'aufgabe' || steuern ? [] : gemerkt.filter((g) => g.an && g.sim.geschlossen === kreis).map((g) => g.sim)
 
   const merken = () => {
     const text = kreis
@@ -210,7 +221,7 @@ export default function App() {
         <div className="rechts">
           {modus === 'aufgabe'
             ? <button className="ikon" type="button" onClick={() => setDruck(true)} title="Aufgabenblatt drucken" aria-label="Aufgabenblatt drucken">{ICON.drucken}</button>
-            : <button className="ikon" type="button" onClick={merken} title="Kurve merken" aria-label="Kurve merken">{ICON.merken}</button>}
+            : !steuern && <button className="ikon" type="button" onClick={merken} title="Kurve merken" aria-label="Kurve merken">{ICON.merken}</button>}
           <button
             className="ikon" type="button"
             onClick={() => { setThema(thema === 'dunkel' ? 'hell' : 'dunkel'); setThemaGewaehlt(true) }}
@@ -226,6 +237,7 @@ export default function App() {
             bloecke={bloecke} setBloecke={(b) => { setBloecke(b); setApproxWahl(null) }}
             generator={aktGenerator} regler={regler}
             auswahl={auswahl} setAuswahl={setAuswahl}
+            darstellung={darstellung} setDarstellung={setDarstellung}
             raetsel={stand?.aufgabe.art === 'auslegen' ? 'Strecke (Werte gegeben)' : 'Strecke'}
           />
 
@@ -238,7 +250,7 @@ export default function App() {
               </div>
               <div className="rechts">
                 {kreis && <label className="haken-zeile"><input type="checkbox" checked={stellAn} onChange={(e) => setStellAn(e.target.checked)} /> Stellgröße y(t)</label>}
-                {modus !== 'aufgabe' && <label className="haken-zeile"><input type="checkbox" checked={konstruktionAn} onChange={(e) => setKonstruktionAn(e.target.checked)} /> {kreis ? 'Toleranzband' : aw.verfahren}</label>}
+                {modus !== 'aufgabe' && !steuern && <label className="haken-zeile"><input type="checkbox" checked={konstruktionAn} onChange={(e) => setKonstruktionAn(e.target.checked)} /> {kreis ? 'Toleranzband' : aw.verfahren}</label>}
                 {modus === 'aufgabe' && (
                   <div className="seg klein" role="group" aria-label="Stufe">
                     <button type="button" aria-pressed={stufe === 'ueben'} onClick={() => setStufe('ueben')}>Üben</button>
@@ -252,13 +264,13 @@ export default function App() {
               cursor={cursor} setCursor={setCursor}
               gerade={aufgabeAktiv && !klausur ? stand.gerade : null}
               setGerade={(g) => aendereStand({ gerade: g })}
-              hilfen={aw.methode === 'IT' ? aw.konstruktion.slice(0, 1) : [
+              hilfen={steuern ? [] : aw.methode === 'IT' ? aw.konstruktion.slice(0, 1) : [
                 { art: 'hilfslinie', t1: 0, x1: aw.x0, t2: sim.dauer, x2: aw.x0 },
                 { art: 'hilfslinie', t1: 0, x1: aw.xEnde, t2: sim.dauer, x2: aw.xEnde },
               ]}
               zoom={zoom} setZoom={setZoom} papier={klausur}
               yName={kreis ? 'w(t), x(t) in V' : 'y(t), x(t) in V'}
-              beschreibung={kreis ? 'Führungssprungantwort des Regelkreises' : 'Sprungantwort der Strecke'}
+              beschreibung={kreis ? 'Führungssprungantwort des Regelkreises' : steuern ? 'Sprungantwort der Steuerung' : 'Sprungantwort der Strecke'}
             />
             <div className="dia-fuss">
               <span>{klausur ? 'Klausur: ablesen wie auf Papier' : zoom ? `Ausschnitt ${zahl(zoom.von, 1)} bis ${zahl(zoom.bis, 1)} s` : 'Bereich aufziehen zum Vergrößern'}</span>
@@ -286,12 +298,23 @@ export default function App() {
               <BlockGruppe
                 auswahl={auswahl} setAuswahl={setAuswahl} bloecke={bloecke} setBloecke={setBloecke}
                 generator={generator} setGenerator={setGenerator} regler={regler} setRegler={setRegler}
-                dauer={dauer} dauerManuell={dauerManuell !== null} setDauer={setDauerManuell}
+                dauer={dauer} dauerManuell={dauerManuell !== null} setDauer={setDauerManuell} imKreis
               />
               <EinstellregelGruppe regler={regler} setRegler={setRegler} daten={daten} bloecke={bloecke} />
               <KreisKennwerte k={kaw} />
               <MessungGruppe sim={sim} cursor={cursor} />
               <GemerktGruppe liste={gemerkt.filter((g) => g.sim.geschlossen)} schalten={schalteGemerkt} entfernen={entferneGemerkt} />
+            </>
+          )}
+          {steuern && (
+            <>
+              <BlockGruppe
+                auswahl={auswahl} setAuswahl={setAuswahl} bloecke={bloecke} setBloecke={setBloecke}
+                generator={generator} setGenerator={setGenerator} regler={regler} setRegler={setRegler}
+                dauer={dauer} dauerManuell={dauerManuell !== null} setDauer={setDauerManuell} imKreis
+              />
+              <p className="fuss">{bloecke.some((b) => b.art === 'I') ? 'Eine I-Strecke lässt sich ohne Rückführung nicht steuern: x läuft davon.' : 'Ohne Rückführung: Die Stellgröße ist fest, x wird nicht mit w verglichen.'}</p>
+              <MessungGruppe sim={sim} cursor={cursor} />
             </>
           )}
           {aufgabeAktiv && (
