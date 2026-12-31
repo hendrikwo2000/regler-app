@@ -22,7 +22,7 @@ import Diagramm from './teile/Diagramm'
 import type { Cursor, Gerade, Zoom } from './teile/Diagramm'
 import Wirkungsplan, { kurztext } from './teile/Wirkungsplan'
 import type { Modus } from './teile/Wirkungsplan'
-import { ApproxGruppe, BlockGruppe, EinstellregelGruppe, GemerktGruppe, KreisKennwerte, MessungGruppe, StoerKennwerte, StreckenKennwerte } from './teile/Inspektor'
+import { ApproxGruppe, BlockGruppe, EinstellregelGruppe, GemerktGruppe, KreisKennwerte, MessLeiste, StoerKennwerte, StreckenKennwerte } from './teile/Inspektor'
 import type { Gemerkt } from './teile/Inspektor'
 import AufgabeInspektor, { fragenFuer } from './teile/AufgabeInspektor'
 import type { Stufe } from './teile/AufgabeInspektor'
@@ -360,6 +360,7 @@ export default function App() {
               yName={achse}
               beschreibung={kreis ? 'Führungssprungantwort des Regelkreises' : steuern ? 'Sprungantwort der Steuerung' : 'Sprungantwort der Strecke'}
             />
+            {!(modus === 'aufgabe' && (klausur || stand?.aufgabe.art === 'auslegen')) && <MessLeiste sim={sim} cursor={cursor} />}
             <div className="dia-fuss">
               <span>{klausur ? 'Klausur: ablesen wie auf Papier' : zoom ? `Ausschnitt ${zahl(zoom.von, 1)} bis ${zahl(zoom.bis, 1)} s` : 'Bereich aufziehen zum Vergrößern'}</span>
               {zoom && !klausur && <button className="knopf leise" type="button" onClick={() => setZoom(null)}>Ganze Kurve</button>}
@@ -377,7 +378,6 @@ export default function App() {
               />}
               <StreckenKennwerte aw={aw} />
               {approx && <ApproxGruppe liste={approx} gewaehlt={approxWahl} setGewaehlt={setApproxWahl} />}
-              <MessungGruppe sim={sim} cursor={cursor} />
               <GemerktGruppe liste={mess ? [] : gemerkt.filter((g) => !g.sim.geschlossen)} schalten={schalteGemerkt} entfernen={entferneGemerkt} />
             </>
           )}
@@ -392,7 +392,6 @@ export default function App() {
               <EinstellregelGruppe regler={kRegler} setRegler={setKRegler} daten={daten} bloecke={kBloecke} />
               <KreisKennwerte k={kaw} />
               {staw && !kaw.instabil && <StoerKennwerte s={staw} />}
-              <MessungGruppe sim={sim} cursor={cursor} />
               <GemerktGruppe liste={gemerkt.filter((g) => g.sim.geschlossen)} schalten={schalteGemerkt} entfernen={entferneGemerkt} />
             </>
           )}
@@ -406,7 +405,6 @@ export default function App() {
               />
               <p className="fuss">{kBloecke.some((b) => b.art === 'I') ? 'Eine I-Strecke lässt sich ohne Rückführung nicht steuern: x läuft davon.' : 'Ohne Rückführung: Die Stellgröße ist fest, x wird nicht mit w verglichen.'}</p>
               {staw && <StoerKennwerte s={staw} steuerung />}
-              <MessungGruppe sim={sim} cursor={cursor} />
             </>
           )}
           {aufgabeAktiv && (
@@ -428,7 +426,6 @@ export default function App() {
                 }}
                 imKreis={imKreis}
               />
-              {!klausur && stand.aufgabe.art !== 'auslegen' && <MessungGruppe sim={sim} cursor={cursor} />}
             </>
           )}
         </aside>

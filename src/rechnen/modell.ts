@@ -57,6 +57,8 @@ export interface Feldinfo {
   max: number
   schritt: number
   einheit: string
+  /** Rastschritt des Schiebers, wo der automatische zu grob waere */
+  raster?: number
 }
 
 export const FELDER: Record<Feld | Reglerfeld | Generatorfeld, Feldinfo> = {
@@ -70,8 +72,8 @@ export const FELDER: Record<Feld | Reglerfeld | Generatorfeld, Feldinfo> = {
   tt: { label: 'Totzeit Tt', kurz: 'Tt', min: 0.1, max: 30, schritt: 0.1, einheit: 's' },
   te: { label: 'Verzugszeit Te (Tu)', kurz: 'Te', min: 0.05, max: 60, schritt: 0.05, einheit: 's' },
   tb: { label: 'Ausgleichszeit Tb (Tg)', kurz: 'Tb', min: 0.1, max: 200, schritt: 0.1, einheit: 's' },
-  kp: { label: 'Proportionalbeiwert KPR', kurz: 'KPR', min: 0.01, max: 20, schritt: 0.01, einheit: '' },
-  tn: { label: 'Nachstellzeit TN', kurz: 'TN', min: 0.1, max: 200, schritt: 0.1, einheit: 's' },
+  kp: { label: 'Proportionalbeiwert KPR', kurz: 'KPR', min: 0.01, max: 20, schritt: 0.01, einheit: '', raster: 0.1 },
+  tn: { label: 'Nachstellzeit TN', kurz: 'TN', min: 0.1, max: 200, schritt: 0.1, einheit: 's', raster: 1 },
   tv: { label: 'Vorhaltezeit TV', kurz: 'TV', min: 0, max: 30, schritt: 0.1, einheit: 's' },
   tvz: { label: 'Verzögerungszeit TVz', kurz: 'TVz', min: 0.01, max: 5, schritt: 0.01, einheit: 's' },
   amp: { label: 'Amplitude', kurz: 'Amplitude', min: -10, max: 10, schritt: 0.05, einheit: 'V' },

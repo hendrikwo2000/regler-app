@@ -279,22 +279,27 @@ export function StoerKennwerte({ s, steuerung = false }: { s: Stoerauswertung; s
   )
 }
 
-export function MessungGruppe({ sim, cursor }: { sim: Simulation; cursor: Cursor }) {
+/** Messcursor als Leiste direkt unter dem Diagramm - ohne Scrollen sichtbar */
+export function MessLeiste({ sim, cursor }: { sim: Simulation; cursor: Cursor }) {
   const { einheit } = useGroesse()
   const e = sim.geschlossen ? 'w' : 'y'
   const ue = sim.geschlossen ? einheit.x : einheit.y
   const x1 = wertBei(sim, sim.aus, cursor.t1), x2 = wertBei(sim, sim.aus, cursor.t2)
   const y1 = wertBei(sim, sim.ein, cursor.t1), y2 = wertBei(sim, sim.ein, cursor.t2)
+  const spalte = (name: string, t: number, ein: string, x: string) => (
+    <div>
+      <span className="name">{name}</span>
+      <b>{zahl(t, 2)} s</b>
+      <span>{x}</span>
+      <span>{ein}</span>
+    </div>
+  )
   return (
-    <>
-      <Titel>Messung</Titel>
-      <div className="gruppe">
-        <Zeile l="Cursor 1" klein={`${e} = ${zahl(y1, 3)} ${ue} · x = ${zahl(x1, 3)} ${einheit.x}`} w={zahl(cursor.t1, 2)} einheit="s" />
-        <Zeile l="Cursor 2" klein={`${e} = ${zahl(y2, 3)} ${ue} · x = ${zahl(x2, 3)} ${einheit.x}`} w={zahl(cursor.t2, 2)} einheit="s" />
-        <Zeile l="Differenz" klein={`Δ${e} = ${zahl(y2 - y1, 3)} ${ue} · Δx = ${zahl(x2 - x1, 3)} ${einheit.x}`} w={zahl(cursor.t2 - cursor.t1, 2)} einheit="s" />
-      </div>
-      <p className="fuss">Cursor ziehen oder anwählen und mit den Pfeiltasten schieben. Bereich aufziehen zum Vergrößern.</p>
-    </>
+    <div className="messleiste" aria-label="Messung" title="Cursor ziehen oder mit den Pfeiltasten schieben">
+      {spalte('Cursor 1', cursor.t1, `${e} = ${zahl(y1, 3)} ${ue}`, `x = ${zahl(x1, 3)} ${einheit.x}`)}
+      {spalte('Cursor 2', cursor.t2, `${e} = ${zahl(y2, 3)} ${ue}`, `x = ${zahl(x2, 3)} ${einheit.x}`)}
+      {spalte('Differenz', cursor.t2 - cursor.t1, `Δ${e} = ${zahl(y2 - y1, 3)} ${ue}`, `Δx = ${zahl(x2 - x1, 3)} ${einheit.x}`)}
+    </div>
   )
 }
 

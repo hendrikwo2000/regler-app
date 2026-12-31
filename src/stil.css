@@ -115,7 +115,7 @@ button.block:hover { border-color: color-mix(in srgb, var(--blau) 50%, var(--tre
 .kreisplan .kb:hover rect { stroke: var(--blau); }
 .kreisplan .kb[aria-pressed="true"] rect { stroke: var(--wahl); stroke-width: 3; }
 .kreisplan .kb:focus-visible rect { stroke: var(--blau); stroke-width: 3; stroke-dasharray: 5 3; }
-.inhalt:has(.kreisplan) .diagramm { height: clamp(260px, calc(100vh - 430px), 600px); }
+.inhalt:has(.kreisplan) .diagramm { height: clamp(200px, calc(100vh - 486px), 600px); }
 .streckenliste { flex-wrap: wrap; gap: 6px; }
 .streckenliste .knopf[aria-pressed="true"] { background: var(--akzent); color: #fff; }
 .symbol { width: 26px; height: 18px; flex: none; }
@@ -135,7 +135,7 @@ button.block:hover { border-color: color-mix(in srgb, var(--blau) 50%, var(--tre
 .dia-kopf .rechts { margin-left: auto; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
 .haken-zeile { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
 .haken-zeile input { accent-color: var(--blau); margin: 0; }
-.diagramm { display: block; width: 100%; height: clamp(300px, calc(100vh - 290px), 600px); touch-action: none; user-select: none; }
+.diagramm { display: block; width: 100%; height: clamp(240px, calc(100vh - 340px), 600px); touch-action: none; user-select: none; }
 .diagramm .gitter { stroke: var(--trenner); stroke-width: 0.5; }
 .diagramm .achse { stroke: var(--trenner); stroke-width: 1; }
 .diagramm .papier { stroke: var(--papier-linie); stroke-width: 0.5; }
@@ -163,6 +163,10 @@ button.block:hover { border-color: color-mix(in srgb, var(--blau) 50%, var(--tre
 .diagramm .eigene { stroke: var(--blau); stroke-width: 1.5; }
 .diagramm .anfasser { fill: var(--fenster); stroke: var(--blau); stroke-width: 2; cursor: move; }
 .diagramm .rahmen { fill: color-mix(in srgb, var(--blau) 10%, transparent); stroke: var(--blau); stroke-width: 1; }
+.messleiste { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--trenner); background: var(--gruppe); margin-top: 6px; }
+.messleiste > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; padding: 5px 10px; font-size: 12px; }
+.messleiste > div + div { border-left: 1px solid var(--trenner); }
+.messleiste .name { color: var(--label-3); }
 .dia-fuss { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 4px; font-size: 12px; color: var(--label-3); min-height: 26px; }
 
 /* ---------- Inspektor: Gruppen wie in den Einstellungen ---------- */
@@ -192,6 +196,13 @@ button.block:hover { border-color: color-mix(in srgb, var(--blau) 50%, var(--tre
 .feld + .feld::before, .zeile + .feld::before, .feld + .zeile::before { content: ""; position: absolute; top: 0; left: 12px; right: 0; border-top: 0.5px solid var(--trenner); }
 .feld label { grid-column: 1 / -1; }
 .feld input[type="range"] { width: 100%; accent-color: var(--blau); margin: 0; }
+.schieber { display: block; min-width: 0; }
+.schieber input { display: block; }
+/* Raster: ein Strich je Teil, innen um die halbe Reglerbreite eingerueckt */
+.skala { display: block; height: 6px; margin: 0 7px; border-right: 1px solid var(--rand);
+  background: repeating-linear-gradient(90deg, var(--rand) 0 1px, transparent 1px calc(100% / var(--teile)));
+  background-size: 100% 100%; }
+.enden { display: flex; justify-content: space-between; font-size: 10px; line-height: 12px; color: var(--label-3); }
 .zahlfeld { position: relative; }
 .zahlfeld input { width: 100%; height: 26px; border: 0; border-radius: 0; background: var(--fuellung); text-align: right; padding: 0 24px 0 8px; font-variant-numeric: tabular-nums; }
 .zahlfeld input.gut { box-shadow: inset 0 0 0 1.5px var(--gruen); }
